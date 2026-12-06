@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Finale: home tile for john.fun</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#111111}a:hover{color:#5F5F5F}
+</style>
+</helmet>
+<div style="width: 415px; height: 204px; box-sizing: border-box; padding: 0 46px 0 40px; border-radius: 50px; overflow: hidden; background: #F2F2F2; color: #111111; font-family: Archivo, 'Helvetica Neue', Arial, sans-serif; display: flex; align-items: center; justify-content: space-between">
+
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <h1 style="margin: 0; font-size: 62px; line-height: 0.95; font-weight: 900; letter-spacing: -0.035em">Finale</h1>
+    <div aria-hidden="true" style="display: flex; width: 150px; height: 8px">
+      <div style="flex: 1; background: #4A1F6E"></div>
+      <div style="flex: 1; background: #B3261E"></div>
+      <div style="flex: 1; background: #F59B3A"></div>
+      <div style="flex: 1; background: #F4CE3B"></div>
+      <div style="flex: 1; background: #2B9348"></div>
+      <div style="flex: 1; background: #1F5FE0"></div>
+    </div>
+    <p style="margin: 0; font-size: 14px; line-height: 1.25; font-weight: 600">Name the show<br>from its ratings.</p>
+  </div>
+
+  <div role="img" aria-label="A ratings grid: eight seasons of coloured cells, the last season turning red and purple." style="flex: none; display: grid; grid-template-columns: repeat(8, 13px); gap: 3px">
+    <sc-for list="{{ mini }}" as="m" hint-placeholder-count="80">
+      <div style="width: 13px; height: 13px; border-radius: 3px; background: {{ m.bg }}"></div>
+    </sc-for>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":415,"height":204}}'>
+class Component extends DCLogic {
+  tierBg(v) {
+    if (v >= 95) return '#1F5FE0';
+    if (v >= 85) return '#2B9348';
+    if (v >= 75) return '#F4CE3B';
+    if (v >= 65) return '#F59B3A';
+    if (v >= 50) return '#B3261E';
+    return '#4A1F6E';
+  }
+
+  renderVals() {
+    var self = this;
+    var seasons = '89,86,85,86,90,91,92,89,96,94 | 86,83,86,86,86,89,88,86,97,93 | 86,84,87,95,89,87,86,89,99,91 | 90,97,88,87,86,97,91,97,96,97 | 83,83,83,85,85,79,88,98,94,92 | 84,92,86,90,97,83,85,83,99,99 | 85,87,91,97,86,90,94 | 76,79,75,55,59,40'.split(' | ').map(function (col) {
+      return col.split(',').map(function (x) { return +x; });
+    });
+    var mini = [];
+    for (var r = 0; r < 10; r++) {
+      seasons.forEach(function (col) {
+        mini.push({ bg: r < col.length ? self.tierBg(col[r]) : 'transparent' });
+      });
+    }
+    return { mini: mini };
+  }
+}
+</script>
+</body>
+</html>
