@@ -1,6 +1,7 @@
-// Finale game logic. Pure functions only: no DOM, no storage, no globals.
+// Showtime! game logic. Pure functions only: no DOM, no storage, no globals.
 // Imported by the browser app and by the Node tests.
 
+export const GAME_NAME = 'Showtime!';
 export const MAX_GUESSES = 6;
 export const CLUE_KEYS = ['years', 'genres', 'network', 'peak', 'lead'];
 export const CLUE_LABELS = ['On air', 'Genre', 'Network', 'Top episode', 'Lead'];
@@ -111,7 +112,7 @@ export function shareSquares(avgs) {
 
 export function shareText({ number, won, guessesUsed, avgs, url }) {
   const score = won ? guessesUsed + '/' + MAX_GUESSES : 'X/' + MAX_GUESSES;
-  return 'Finale No. ' + number + ' · ' + score + '\n' + shareSquares(avgs) + '\n' + cleanUrl(url);
+  return GAME_NAME + ' No. ' + number + ' · ' + score + '\n' + shareSquares(avgs) + '\n' + cleanUrl(url);
 }
 
 /* ---------- Search ---------- */

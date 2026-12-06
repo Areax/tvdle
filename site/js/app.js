@@ -1,4 +1,4 @@
-// Finale browser app: DOM, events, persistence wiring. Game rules live in logic.js.
+// Showtime! browser app: DOM, events, persistence wiring. Game rules live in logic.js.
 import * as L from './logic.js';
 import { CONFIG } from './config.js';
 import { getStorage, load, save, puzzleStatus } from './store.js';
@@ -147,7 +147,7 @@ function start() {
   if (els.input) { els.input.value = ''; closeList(); }
 
   setDateline();
-  document.title = 'Finale No. ' + n;
+  document.title = L.GAME_NAME + ' No. ' + n;
   $('howtoPlay').textContent = archive ? 'Play No. ' + n : 'Play today’s show';
   els.layout.setAttribute('aria-busy', 'false');
   render();
@@ -518,7 +518,6 @@ function buildPlayPart() {
   els.noMatch = frag.querySelector('#noMatch');
   els.counter = frag.querySelector('#counter');
   els.history = frag.querySelector('#history');
-  els.stripHint = frag.querySelector('#stripHint');
   els.skip = frag.querySelector('#skip');
 
   els.input.addEventListener('input', updateList);
@@ -696,13 +695,6 @@ function afterMove(show, cluesBefore) {
   if (show) els.input.focus();
 }
 
-function stripEl(showObj) {
-  const avgs = L.seasonAverages(showObj);
-  const strip = h('span', { class: 'strip' + (avgs.length > 16 ? ' dense' : ''), 'aria-hidden': 'true' });
-  for (const a of avgs) strip.append(h('i', { style: { background: L.tierOf(a).bg } }));
-  return strip;
-}
-
 function historyRows(includeHit) {
   return game.guesses.map((id, i) => {
     const isLast = i === game.guesses.length - 1;
@@ -715,7 +707,7 @@ function historyRows(includeHit) {
         h('span', { class: 'name' }, s.title, h('span', { class: 'sr-only' }, ', correct')));
     }
     return h('li', { class: cls }, h('span', { html: SVG_X, style: { display: 'contents' } }),
-      h('span', { class: 'name' }, s.title, h('span', { class: 'sr-only' }, ', wrong')), stripEl(s));
+      h('span', { class: 'name' }, s.title, h('span', { class: 'sr-only' }, ', wrong')));
   }).filter(Boolean);
 }
 
@@ -723,7 +715,6 @@ function renderPlay() {
   if (done()) return;
   els.counter.textContent = 'Guess ' + (used() + 1) + ' of 6';
   els.history.replaceChildren(...historyRows(false));
-  els.stripHint.hidden = !game.guesses.some((g) => g !== null);
 }
 
 /* ---------- result ---------- */
@@ -762,7 +753,7 @@ function buildShareCard() {
   for (const a of ctx.avgs) squares.append(h('i', { style: { background: L.tierOf(a).bg, boxShadow: a == null ? 'inset 0 0 0 1px #D9D9D9' : 'none' } }));
   return h('div', { class: 'share-card' },
     h('div', { class: 'info' },
-      h('div', { class: 'score' }, 'Finale No. ' + ctx.n + ' · ' + scoreText(first)),
+      h('div', { class: 'score' }, L.GAME_NAME + ' No. ' + ctx.n + ' · ' + scoreText(first)),
       squares,
       h('div', { class: 'url' }, displayUrl(location.href))),
     h('button', { type: 'button', class: 'btn btn-solid', onclick: doShare }, 'Share'));

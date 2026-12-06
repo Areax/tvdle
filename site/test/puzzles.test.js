@@ -46,14 +46,14 @@ test('every puzzle 1..113 plays through: win, loss, clues, share, layout', () =>
     g = L.applySkip(g);
     assert.equal(g.status, 'lost', label);
     const lossText = L.shareText({ number: n, won: false, guessesUsed: 6, avgs, url: 'https://x.test/finale/?n=' + n });
-    assert.ok(lossText.startsWith(`Finale No. ${n} · X/6\n`), label);
+    assert.ok(lossText.startsWith(`Showtime! No. ${n} · X/6\n`), label);
     assert.equal([...lossText.split('\n')[1]].length, show.ratings.length, label + ' squares');
 
     // win path on guess 2
     let w = L.applySkip(L.newGame(show.id));
     w = L.applyGuess(w, show.id);
     assert.equal(w.status, 'won');
-    assert.ok(L.shareText({ number: n, won: true, guessesUsed: 2, avgs, url: 'u' }).startsWith(`Finale No. ${n} · 2/6`));
+    assert.ok(L.shareText({ number: n, won: true, guessesUsed: 2, avgs, url: 'u' }).startsWith(`Showtime! No. ${n} · 2/6`));
 
     // the text alternative does not name the show before the end
     const summary = L.gridSummary(show, false);

@@ -93,11 +93,11 @@ test('share text for a win and a loss', () => {
   const avgs = [89, 89, 80, null, 96, 70, 55, 40];
   assert.equal(
     L.shareText({ number: 37, won: true, guessesUsed: 4, avgs: [89, 89, 80], url: 'https://john.fun/finale/?n=3#x' }),
-    'Finale No. 37 · 4/6\n🟩🟩🟨\nhttps://john.fun/finale/',
+    'Showtime! No. 37 · 4/6\n🟩🟩🟨\nhttps://john.fun/finale/',
   );
   assert.equal(
     L.shareText({ number: 5, won: false, guessesUsed: 6, avgs, url: 'http://localhost:8000/swarm/c/' }),
-    'Finale No. 5 · X/6\n🟩🟩🟨⬜🟦🟧🟥🟪\nhttp://localhost:8000/swarm/c/',
+    'Showtime! No. 5 · X/6\n🟩🟩🟨⬜🟦🟧🟥🟪\nhttp://localhost:8000/swarm/c/',
   );
 });
 

@@ -1,4 +1,4 @@
-# Finale (working title)
+# Showtime!
 
 A daily web game: you see the episode-ratings grid of a TV show (seasons as columns, episodes as rows, each cell coloured by its IMDb rating) and have six guesses to name the show. Each miss opens a clue.
 

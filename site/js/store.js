@@ -2,7 +2,7 @@
 // a fake in tests). Unavailable or corrupt storage never throws: it falls back to defaults.
 import { sanitizeStats } from './logic.js';
 
-const KEY = 'finale:v1';
+const KEY = 'showtime:v1';
 
 export function emptyData() {
   return { seen: false, daily: {}, archive: {}, replay: {}, stats: sanitizeStats(null) };

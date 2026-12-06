@@ -1,4 +1,4 @@
-// Builds data/shows.json: a snapshot of episode ratings for the Finale show pool.
+// Builds data/shows.json: a snapshot of episode ratings for the Showtime! show pool.
 //
 // Usage: node tools/build-data.mjs
 //

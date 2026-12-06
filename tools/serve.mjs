@@ -1,5 +1,5 @@
 // Minimal static file server for local testing. No dependencies.
-// Usage: node tools/serve.mjs [port]   (serves the finale/ folder, default port 4630)
+// Usage: node tools/serve.mjs [port]   (serves the project folder, default port 4630)
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -52,5 +52,5 @@ createServer(async (req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not found');
   }
 }).listen(PORT, () => {
-  console.log(`Finale: http://localhost:${PORT}/`);
+  console.log(`Showtime! is at http://localhost:${PORT}/site/`);
 });

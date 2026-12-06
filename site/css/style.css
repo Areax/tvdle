@@ -97,14 +97,15 @@ button, input { font-family: var(--font); }
   .wordmark { font-size: 56px; }
   .tierbar { width: 138px; height: 8px; }
   .dateline { font-size: 14px; line-height: 18px; }
-  /* Three columns: grid, search box with the guesses under it, clues. The guesses grow
-     downwards in their own column, so the clues stay where they are. */
+  /* Three columns: grid, clues, then the search box with the guesses under it. What the
+     player reads sits together on the left, what the player does sits on the right. The
+     guesses grow downwards in their own column, so the clues stay where they are. */
   .layout, .layout.side {
     --play-w: 250px;
     --clue-w: 200px;
     /* --board-w is set by the app to the width of the grid, so the three columns sit together. */
-    grid-template-columns: var(--board-w, minmax(0, 1fr)) var(--play-w) var(--clue-w);
-    grid-template-areas: "board panel aside";
+    grid-template-columns: var(--board-w, minmax(0, 1fr)) var(--clue-w) var(--play-w);
+    grid-template-areas: "board aside panel";
     column-gap: 28px;
     justify-content: center;
     align-items: start;
@@ -255,10 +256,6 @@ button, input { font-family: var(--font); }
 .hrow svg { flex: none; }
 .hrow .name { flex: 1 1 auto; min-width: 40px; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow.hit { background: var(--ink); color: #fff; }
-.strip { flex: 0 1 auto; display: flex; gap: 2px; max-width: 55%; overflow: hidden; }
-.strip.dense { gap: 1px; }
-.strip i { flex: 0 1 10px; width: 10px; min-width: 2px; height: 10px; }
-.hint { margin: 10px 0 0; font-size: 12px; line-height: 1.35; color: var(--grey); }
 
 /* ---------- Result ---------- */
 
