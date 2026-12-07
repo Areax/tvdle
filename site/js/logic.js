@@ -278,7 +278,10 @@ export function restoreGame(saved, answerId, validIds) {
 /* ---------- Stats and streaks ---------- */
 
 export function emptyStats() {
-  return { played: 0, wins: 0, dist: [0, 0, 0, 0, 0, 0], streak: 0, best: 0, lastWon: null, lastRecorded: null };
+  return {
+    played: 0, wins: 0, dist: [0, 0, 0, 0, 0, 0], streak: 0, best: 0, lastWon: null, lastRecorded: null,
+    playStreak: 0, bestPlay: 0,
+  };
 }
 
 const nonNeg = (x) => (Number.isInteger(x) && x >= 0 ? x : 0);
@@ -294,6 +297,11 @@ export function sanitizeStats(s) {
   };
   if (out.wins > out.played) out.wins = out.played;
   if (out.best < out.streak) out.best = out.streak;
+  // The day streak came later: older saves get one worked out from what they have.
+  if (out.lastRecorded == null) out.playStreak = 0;
+  else if (Number.isInteger(s.playStreak) && s.playStreak >= 1) out.playStreak = s.playStreak;
+  else out.playStreak = out.lastWon === out.lastRecorded ? Math.max(1, out.streak) : 1;
+  out.bestPlay = Math.max(Number.isInteger(s.bestPlay) && s.bestPlay >= 0 ? s.bestPlay : out.best, out.playStreak);
   return out;
 }
 
@@ -307,6 +315,7 @@ export function recordResult(stats, n, won, used) {
     streak = s.lastWon === n - 1 ? s.streak + 1 : 1;
     if (used >= 1 && used <= 6) dist[used - 1]++;
   }
+  const playStreak = s.lastRecorded === n - 1 ? s.playStreak + 1 : 1;
   return {
     played: s.played + 1,
     wins: s.wins + (won ? 1 : 0),
@@ -315,6 +324,8 @@ export function recordResult(stats, n, won, used) {
     best: Math.max(s.best, streak),
     lastWon: won ? n : s.lastWon,
     lastRecorded: n,
+    playStreak,
+    bestPlay: Math.max(s.bestPlay, playStreak),
   };
 }
 
@@ -325,9 +336,40 @@ export function currentStreak(stats, today) {
   return s.streak;
 }
 
+// Day streak to display on day `today`: broken if the last puzzle played is older than yesterday.
+export function currentPlayStreak(stats, today) {
+  const s = sanitizeStats(stats);
+  if (s.lastRecorded == null || s.lastRecorded < today - 1) return 0;
+  return s.playStreak;
+}
+
 export function winPercent(stats) {
   const s = sanitizeStats(stats);
   return s.played ? Math.round((s.wins / s.played) * 100) : 0;
+}
+
+/* ---------- Play results ---------- */
+
+const pad2 = (x) => String(x).padStart(2, '0');
+
+// 'YYYY-MM-DD' of a Date in the runtime's local time zone.
+export function localDay(date) {
+  return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
+}
+
+// Identifies an event for the "already reported" marks: type, mode and puzzle.
+export function eventKey(ev) {
+  return ev.type + ':' + ev.mode + ':' + ev.puzzle;
+}
+
+// The payload POSTed to the play-results API.
+export function buildEvent({ type, mode, player, puzzle, show, day, game }) {
+  const ev = { v: 1, type, player, puzzle, mode, show, day };
+  if (type === 'finish') {
+    ev.won = game.status === 'won';
+    ev.guesses = [...game.guesses];
+  }
+  return ev;
 }
 
 /* ---------- Grid layout ---------- */

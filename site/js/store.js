@@ -4,8 +4,31 @@ import { sanitizeStats } from './logic.js';
 
 const KEY = 'showtime:v1';
 
+export const OUTBOX_MAX = 50;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TRACKED_KEY = /^(open|finish):(daily|archive|practice):\d+$/;
+
+// player: anonymous id for play results. outbox: results not sent yet. tracked: event keys
+// already queued, so nothing is reported twice. optOut: the player switched reporting off.
 export function emptyData() {
-  return { seen: false, daily: {}, archive: {}, replay: {}, stats: sanitizeStats(null) };
+  return {
+    seen: false, daily: {}, archive: {}, replay: {}, stats: sanitizeStats(null),
+    player: null, outbox: [], tracked: {}, optOut: false,
+  };
+}
+
+const isPlainObject = (x) => x != null && typeof x === 'object' && !Array.isArray(x);
+
+function cleanOutbox(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((ev) => isPlainObject(ev) && ev.v === 1 && typeof ev.type === 'string').slice(-OUTBOX_MAX);
+}
+
+function cleanTracked(m) {
+  const out = {};
+  if (!isPlainObject(m)) return out;
+  for (const [k, v] of Object.entries(m)) if (v === true && TRACKED_KEY.test(k)) out[k] = true;
+  return out;
 }
 
 function cleanMap(m) {
@@ -43,6 +66,10 @@ export function load(storage) {
       archive: cleanMap(d.archive),
       replay: cleanMap(d.replay),
       stats: sanitizeStats(d.stats),
+      player: typeof d.player === 'string' && UUID.test(d.player) ? d.player.toLowerCase() : null,
+      outbox: cleanOutbox(d.outbox),
+      tracked: cleanTracked(d.tracked),
+      optOut: d.optOut === true,
     };
   } catch {
     return emptyData();

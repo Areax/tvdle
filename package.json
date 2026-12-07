@@ -1,0 +1,13 @@
+{
+  "name": "showtime-dev",
+  "private": true,
+  "description": "Local development tools for Showtime!. The deployed site is the site/ folder and has its own package.json.",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "test": "cd site && node --test"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@neondatabase/serverless": "^1.2.2"
+  }
+}

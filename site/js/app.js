@@ -2,6 +2,7 @@
 import * as L from './logic.js';
 import { CONFIG } from './config.js';
 import { getStorage, load, save, puzzleStatus } from './store.js';
+import { ensurePlayer, track, flush } from './plays.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
@@ -19,6 +20,7 @@ let budgetH = 0;
 let freshGuess = false;
 let freshClue = -1;
 let midnightTimer = 0;
+let unseen = null; // first game of a puzzle that started while the tab was hidden
 
 const els = {};
 const combo = { opts: [], active: -1, scrolled: false, pointer: false };
@@ -69,6 +71,39 @@ function displayUrl(url) {
   return L.cleanUrl(url).replace(/^https?:\/\//, '').replace(/\/index\.html$/, '/').replace(/\/$/, '');
 }
 
+/* ---------- play results ---------- */
+// Anonymous reporting of opens and results. It must never block or break play: nothing
+// in the game flow waits for it, and every error is swallowed.
+
+// Without working storage every page load would count as a new player, so nothing is sent.
+function report(type, mode, g, day) {
+  try {
+    if (!storage) return;
+    const ev = L.buildEvent({
+      type, mode, player: ensurePlayer(data), puzzle: ctx.n, show: ctx.show.id, day: day || L.localDay(new Date()), game: g,
+    });
+    if (track(data, ev)) save(storage, data);
+  } catch { /* ignore */ }
+}
+
+function sendPlays() {
+  try {
+    if (!storage || !CONFIG.playsUrl || typeof fetch !== 'function') return;
+    flush(data, {
+      url: CONFIG.playsUrl,
+      fetch: (url, init) => fetch(url, init),
+      onChange: () => save(storage, data),
+    }).catch(() => {});
+  } catch { /* ignore */ }
+}
+
+function setOptOut(off) {
+  data.optOut = off;
+  if (off) data.outbox = [];
+  save(storage, data);
+  if (!off) sendPlays();
+}
+
 /* ---------- boot ---------- */
 
 function applyConfig() {
@@ -93,6 +128,7 @@ async function boot() {
   els.live = $('live');
   els.dateline = $('dateline');
   setupDialogs();
+  try { if (storage && !data.player) { ensurePlayer(data); save(storage, data); } } catch { /* ignore */ }
   try {
     const res = await fetch(CONFIG.dataUrl, { cache: 'no-cache' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -110,8 +146,14 @@ async function boot() {
     const w = els.brand.clientWidth;
     if (w !== lastWidth) { lastWidth = w; budgetH = 0; render(); }
   }).observe(els.brand);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    checkDay();
+    if (unseen) reportStart(unseen);
+    sendPlays();
+  });
   window.addEventListener('focus', checkDay);
+  window.addEventListener('online', sendPlays);
   if (!data.seen) openDialog($('howto'));
 }
 
@@ -130,6 +172,7 @@ function start() {
   const show = byId[L.showIdFor(n, DB.schedule)];
   ctx = { n, today, archive, replay: false, show, avgs: L.seasonAverages(show), rows: L.maxEpisodes(show) };
   game = L.restoreGame(firstRecord(), show.id, idSet);
+  const first = game;
   if (!archive && done()) recordIfNeeded();
   // An unfinished practice run (Try again) resumes; a finished one gives way to the first result.
   const again = data.replay[n];
@@ -152,6 +195,24 @@ function start() {
   els.layout.setAttribute('aria-busy', 'false');
   render();
   scheduleMidnight();
+  reportStart(first);
+}
+
+// The puzzle is on screen. A first result finished before reporting existed (or while
+// offline before the outbox was saved) is reported too; the server keeps only one of each.
+// A tab left open in the background starts the new day's puzzle at midnight without anyone
+// looking at it: that only counts once the tab is seen.
+function reportStart(first) {
+  if (document.hidden) { unseen = first; return; }
+  unseen = null;
+  report('open', ctx.archive ? 'archive' : 'daily');
+  if (first.status !== 'playing') {
+    const fromDaily = !ctx.archive || !data.archive[ctx.n];
+    // A daily result belongs to the puzzle's own date, whenever it is reported.
+    const day = fromDaily ? L.localDay(L.dateForPuzzle(ctx.n, DB.meta.epoch)) : null;
+    report('finish', fromDaily ? 'daily' : 'archive', first, day);
+  }
+  sendPlays();
 }
 
 function checkDay() {
@@ -673,6 +734,8 @@ function afterMove(show, cluesBefore) {
   if (!done() && after > cluesBefore) freshClue = after - 1;
   if (done()) {
     recordIfNeeded();
+    report('finish', ctx.replay ? 'practice' : ctx.archive ? 'archive' : 'daily', game);
+    sendPlays();
     gridState.sel = null;
     render();
     const msg = game.status === 'won'
@@ -812,13 +875,28 @@ function statItems() {
   return [
     ['Played', s.played],
     ['Win %', L.winPercent(s)],
-    ['Streak', L.currentStreak(s, ctx.today)],
-    ['Best', s.best],
+    ['Day streak', L.currentPlayStreak(s, ctx.today)],
+    ['Win streak', L.currentStreak(s, ctx.today)],
   ];
 }
 
+function statList(items, cls = 'statrow') {
+  return h('dl', { class: cls }, items.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v)))));
+}
+
 function buildStatRow() {
-  return h('dl', { class: 'statrow' }, statItems().map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v)))));
+  return statList(statItems());
+}
+
+function buildCountSwitch() {
+  const input = h('input', {
+    type: 'checkbox', role: 'switch', id: 'countMine', class: 'switch-input', 'aria-describedby': 'countNote',
+    onchange: (e) => setOptOut(!e.target.checked),
+  });
+  input.checked = !data.optOut;
+  return h('div', { class: 'count' },
+    h('p', { class: 'count-note', id: 'countNote' }, 'Results are counted anonymously (no name, no account) to show how each puzzle went.'),
+    h('label', { class: 'switch', for: 'countMine' }, input, h('span', { class: 'switch-label' }, 'Count my results')));
 }
 
 function buildNext() {
@@ -869,6 +947,8 @@ function tryAgain() {
   persist();
   setDateline();
   render();
+  report('open', 'practice');
+  sendPlays();
   announce('Practice run started. Your first result still counts. Guess 1 of 6.');
   els.input.focus();
 }
@@ -954,7 +1034,8 @@ function renderStatsDialog() {
   const todayRec = data.daily[ctx.today];
   const nowK = !ctx.archive && todayRec && todayRec.status === 'won' ? todayRec.guesses.length : 0;
   body.replaceChildren(
-    h('dl', { class: 'statrow' }, statItems().map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, String(v))))),
+    statList(statItems()),
+    statList([['Best day streak', s.bestPlay], ['Best win streak', s.best]], 'statrow statrow-best'),
     h('h3', { class: 'eyebrow ink', style: { marginTop: '22px' } }, 'Wins by guess'),
     h('ol', { class: 'dist' }, s.dist.map((c, i) => h('li', null,
       h('span', { class: 'k', 'aria-hidden': 'true' }, String(i + 1)),
@@ -962,7 +1043,8 @@ function renderStatsDialog() {
       h('span', { class: 'sr-only' }, (i + 1) + (i === 0 ? ' guess: ' : ' guesses: ') + c + (c === 1 ? ' win' : ' wins'))))),
     h('p', { class: 'note' }, ctx.archive
       ? 'You are playing an archive puzzle. Archive games do not change these numbers.'
-      : 'Stats count daily puzzles only. The streak counts days in a row solved.'),
+      : 'Day streak counts days in a row played. Win streak counts days in a row solved.'),
+    buildCountSwitch(),
   );
 }
 
