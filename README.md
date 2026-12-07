@@ -48,9 +48,9 @@ The game reports each play to a small API on the same site, which stores it in P
 **Endpoints.**
 
 - `POST /api/play`: one report as JSON (at most 4096 bytes). Answers 204 when stored or already stored, 400 for a bad report, 503 when the database is down. Reports are checked against the real schedule (puzzle released, right show, known guesses, sensible date).
-- `GET /api/summary?days=30`: the numbers behind the dashboard. Needs the header `x-admin-key`. `days` is 1 to 365 (default 30).
+- `GET /api/summary?days=30`: the numbers behind the dashboard. Needs the header `x-admin-key`. `days` is 1 to 365 (default 30). Answers 401 for a wrong key and 429 (with `retry-after` in seconds) when too many wrong keys were tried.
 
-The code is in `site/server/` (`plays.js` holds the SQL, validation and summary, `http.js` the request handlers, `db.js` the Neon connection). `site/api/play.js` and `site/api/summary.js` are thin Vercel Function wrappers. In the browser, `site/js/plays.js` keeps an outbox in `localStorage` and sends it in the background; play never waits for it, and unsent reports are retried on the next visit.
+The code is in `site/server/` (`plays.js` holds the SQL, validation and summary, `tries.js` the limit on key tries, `http.js` the request handlers, `db.js` the Neon connection). `site/api/play.js` and `site/api/summary.js` are thin Vercel Function wrappers. In the browser, `site/js/plays.js` keeps an outbox in `localStorage` and sends it in the background; play never waits for it, and unsent reports are retried on the next visit.
 
 **Environment variables (Vercel project settings).**
 
@@ -58,6 +58,8 @@ The code is in `site/server/` (`plays.js` holds the SQL, validation and summary,
 - `ADMIN_KEY`: chosen by the owner, 16 characters or more. Without it the dashboard answers "not configured". Redeploy after changing it.
 
 **Dashboard.** Open `/admin/` on the live site and enter the admin key. The key stays in that browser tab only (`sessionStorage`); "Lock" forgets it. The page is not linked from the game and asks search engines not to index it.
+
+**Limit on key tries.** So the key cannot be found by guessing, one caller gets 5 key checks per 15 minutes and all callers together get 30. Past that, the API answers 429 without checking the key, for the right key too, until the oldest counted try is 15 minutes old. A right key clears that caller's count, requests without a key are not counted, and one caller counts toward the shared 30 only up to its own 5, so a single flooding caller locks out only itself. Someone with many addresses can still hold the shared lock and keep the owner out of the dashboard for as long as they keep trying; the play data stays readable in Neon (Vercel, Storage, `tvdle-plays`, Query), and running `delete from key_tries` there lifts every lock at once. To tell callers apart, each try is stored in the `key_tries` table as a hash of the caller's address salted with the admin key, plus the time. The address itself is not stored, and rows older than 15 minutes are deleted at the next request that carries a key. This applies only to requests that send a dashboard key; play reports still store no address in any form.
 
 **Try it locally.**
 

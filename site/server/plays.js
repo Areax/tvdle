@@ -22,6 +22,13 @@ export const SCHEMA = [
   )`,
   'create index if not exists plays_puzzle on plays (puzzle)',
   'create index if not exists plays_day on plays (day)',
+  // Dashboard key tries (see tries.js): a salted hash of the caller and the time in epoch seconds.
+  `create table if not exists key_tries (
+    id bigserial primary key,
+    who text not null,
+    at bigint not null
+  )`,
+  'create index if not exists key_tries_at on key_tries (at)',
 ];
 
 export async function ensureSchema(db) {

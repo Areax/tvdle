@@ -134,6 +134,14 @@ async function load() {
         : 'The database is not reachable right now. Check DATABASE_URL in the Vercel project, then press Refresh.', true);
       return;
     }
+    if (res.status === 429) {
+      // The key is kept: it may be right, and the wait applies to right and wrong keys alike.
+      const seconds = Number(res.headers.get('retry-after')) || 900;
+      const minutes = Math.max(1, Math.ceil(seconds / 60));
+      setMessage('Too many wrong keys were tried. Wait about ' + minutes + (minutes === 1 ? ' minute' : ' minutes')
+        + ', then press Refresh.', true);
+      return;
+    }
     if (!res.ok) {
       setMessage('The server answered with an error (' + res.status + '). Press Refresh to try again.', true);
       return;

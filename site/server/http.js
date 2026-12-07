@@ -3,6 +3,7 @@
 // the Vercel Functions share this code.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { validateEvent, storeEvent, summary } from './plays.js';
+import { recordTry, clearTries } from './tries.js';
 
 export const MAX_BODY = 4096;
 
@@ -77,14 +78,36 @@ function readDays(url) {
   return n >= 1 && n <= 365 ? n : 30;
 }
 
-export async function handleSummary(request, { db, adminKey, today } = {}) {
+// Who is asking, as a salted hash: the address itself is never stored. `client` is the
+// address when the caller of this code knows it (the local server); on Vercel it comes
+// from the headers the platform sets, which a visitor cannot overwrite there.
+function callerMark(request, client, adminKey) {
+  const forwarded = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim();
+  const address = client || request.headers.get('x-real-ip') || forwarded || 'unknown';
+  return createHash('sha256').update(adminKey + '\n' + address).digest('hex').slice(0, 32);
+}
+
+// `now` (milliseconds) and `client` (the caller's address) are optional; tests and the
+// local server pass them.
+export async function handleSummary(request, { db, adminKey, today, now, client } = {}) {
   if (request.method !== 'GET') return error(405, 'method not allowed', { allow: 'GET' });
   if (typeof adminKey !== 'string' || adminKey.length < 16) return error(503, 'dashboard not configured');
   const given = request.headers.get('x-admin-key');
-  if (!given || !sameKey(given, adminKey)) return error(401, 'wrong key');
+  if (!given) return error(401, 'wrong key'); // no key was tried, so nothing is counted
+  // The try limit comes before the key check. While it is locked, a right key and a wrong
+  // key get the same answer after the same work, so guessing learns nothing.
+  const who = callerMark(request, client, adminKey);
+  let gate;
+  try {
+    gate = await recordTry(db, who, Math.floor((now == null ? Date.now() : Number(now)) / 1000));
+  } catch {
+    return error(503, 'storage unavailable');
+  }
+  if (gate.locked) return error(429, 'too many tries', { 'retry-after': String(gate.retryAfter) });
+  if (!sameKey(given, adminKey)) return error(401, 'wrong key');
   const days = readDays(new URL(request.url));
   try {
-    const s = await summary(db, { days, today });
+    const [s] = await Promise.all([summary(db, { days, today }), clearTries(db, who)]);
     return json(200, { ...s, generatedAt: new Date().toISOString() });
   } catch {
     return error(503, 'storage unavailable');

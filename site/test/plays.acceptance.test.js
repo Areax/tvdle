@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { validateEvent, ensureSchema, storeEvent, summary } from '../server/plays.js';
 import { handleEvent, handleSummary } from '../server/http.js';
+import { TRY_WINDOW_S, TRIES_PER_CLIENT, TRIES_TOTAL } from '../server/tries.js';
 import { EVENTS, EXPECTED, P1, P2, A, B, C, D1, D2, TODAY, open, finish } from './fixtures/plays-fixture.js';
 
 const ADMIN_KEY = 'test-admin-key-0123456789';
@@ -271,5 +272,129 @@ test('handleSummary returns the summary as JSON', async () => {
   for (const q of ['?days=0', '?days=abc', '?days=9999', '?days=-3']) {
     const d = await (await handleSummary(getSummary(q), deps)).json();
     assert.equal(d.range.days, 30, q + ' falls back to 30 days');
+  }
+});
+
+/* ---------- GET /api/summary: the limit on key tries ---------- */
+
+const WRONG = 'wrong-key-0123456789abc';
+const T0 = Date.UTC(2026, 11, 7, 12, 0, 0);
+const WINDOW_MS = TRY_WINDOW_S * 1000;
+
+// One dashboard request from `client` at `now` (milliseconds).
+function tryKey(db, key, { client = '203.0.113.9', now = T0 } = {}) {
+  return handleSummary(getSummary('', key), { db, adminKey: ADMIN_KEY, today: TODAY, now, client });
+}
+
+async function triesStored(db) {
+  return (await db.query('select count(*)::int as n from key_tries', []))[0].n;
+}
+
+test('handleSummary locks a caller out after 5 wrong keys, for the right key too', async () => {
+  const db = await freshDb();
+  for (let i = 0; i < TRIES_PER_CLIENT; i++) assert.equal((await tryKey(db, WRONG)).status, 401, 'try ' + (i + 1));
+  const locked = await tryKey(db, WRONG);
+  assert.equal(locked.status, 429);
+  assert.equal(locked.headers.get('retry-after'), String(TRY_WINDOW_S));
+  assert.equal(locked.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await locked.json(), { error: 'too many tries' });
+  assert.equal((await tryKey(db, ADMIN_KEY)).status, 429, 'the right key is not checked while locked');
+  assert.equal((await tryKey(db, ADMIN_KEY, { client: '198.51.100.7' })).status, 200, 'another caller is not locked');
+});
+
+test('the lock ends when the window has passed, and tries made while locked do not extend it', async () => {
+  const db = await freshDb();
+  for (let i = 0; i < TRIES_PER_CLIENT; i++) await tryKey(db, WRONG);
+  const later = await tryKey(db, WRONG, { now: T0 + 600_000 });
+  assert.equal(later.status, 429);
+  assert.equal(later.headers.get('retry-after'), '300');
+  assert.equal(await triesStored(db), TRIES_PER_CLIENT, 'a locked try is taken back');
+  assert.equal((await tryKey(db, ADMIN_KEY, { now: T0 + WINDOW_MS - 1000 })).status, 429);
+  assert.equal((await tryKey(db, ADMIN_KEY, { now: T0 + WINDOW_MS })).status, 200);
+});
+
+test('the right key clears the caller\'s earlier wrong tries', async () => {
+  const db = await freshDb();
+  for (let i = 0; i < TRIES_PER_CLIENT - 1; i++) assert.equal((await tryKey(db, WRONG)).status, 401);
+  assert.equal((await tryKey(db, ADMIN_KEY)).status, 200);
+  assert.equal(await triesStored(db), 0);
+  for (let i = 0; i < TRIES_PER_CLIENT; i++) assert.equal((await tryKey(db, WRONG)).status, 401);
+  assert.equal((await tryKey(db, WRONG)).status, 429);
+});
+
+test('requests with the right key are never counted, however many', async () => {
+  const db = await seededDb();
+  for (let i = 0; i < 12; i++) assert.equal((await tryKey(db, ADMIN_KEY)).status, 200);
+  assert.equal(await triesStored(db), 0);
+});
+
+test('all callers together get 30 wrong keys per window', async () => {
+  const db = await freshDb();
+  for (let i = 0; i < TRIES_TOTAL; i++) {
+    assert.equal((await tryKey(db, WRONG, { client: '10.0.0.' + i })).status, 401, 'caller ' + i);
+  }
+  assert.equal((await tryKey(db, WRONG, { client: '10.0.1.1' })).status, 429);
+  const owner = await tryKey(db, ADMIN_KEY, { client: '10.0.1.2', now: T0 + 60_000 });
+  assert.equal(owner.status, 429, 'the shared lock holds for the right key too');
+  assert.equal(owner.headers.get('retry-after'), String(TRY_WINDOW_S - 60));
+  assert.equal((await tryKey(db, ADMIN_KEY, { client: '10.0.1.2', now: T0 + WINDOW_MS })).status, 200);
+});
+
+test('one flooding caller locks itself out and nobody else', async () => {
+  const db = await freshDb();
+  for (let i = 0; i < 40; i++) await tryKey(db, WRONG, { client: '10.9.9.9' });
+  assert.equal((await tryKey(db, ADMIN_KEY, { client: '10.9.9.9' })).status, 429);
+  assert.equal((await tryKey(db, ADMIN_KEY, { client: '198.51.100.7' })).status, 200);
+});
+
+test('a burst of parallel wrong keys never gets more than 5 key checks', async () => {
+  const db = await freshDb();
+  const answers = await Promise.all(Array.from({ length: 20 }, () => tryKey(db, WRONG)));
+  const checked = answers.filter((r) => r.status === 401).length;
+  assert.ok(checked <= TRIES_PER_CLIENT, checked + ' keys were checked');
+  assert.equal(answers.every((r) => r.status === 401 || r.status === 429), true);
+});
+
+test('requests without a key are not counted as tries', async () => {
+  const db = await freshDb();
+  for (let i = 0; i < 20; i++) assert.equal((await tryKey(db, null)).status, 401);
+  assert.equal(await triesStored(db), 0);
+  assert.equal((await tryKey(db, ADMIN_KEY)).status, 200);
+});
+
+test('a try is stored as a hash, never as the caller\'s address', async () => {
+  const db = await freshDb();
+  await tryKey(db, WRONG, { client: '203.0.113.9' });
+  const rows = await db.query('select who from key_tries', []);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].who, /^[0-9a-f]{32}$/);
+  assert.equal(JSON.stringify(rows).includes('203.0.113'), false);
+});
+
+test('old tries are deleted at the next request that carries a key', async () => {
+  const db = await freshDb();
+  await tryKey(db, WRONG, { client: '10.0.0.1' });
+  await tryKey(db, WRONG, { client: '10.0.0.2', now: T0 + WINDOW_MS });
+  assert.equal(await triesStored(db), 1);
+});
+
+test('without the client option the caller is read from the platform headers', async () => {
+  const db = await freshDb();
+  const from = (headers, key) => handleSummary(
+    new Request('http://localhost/api/summary', { headers: { 'x-admin-key': key, ...headers } }),
+    { db, adminKey: ADMIN_KEY, today: TODAY, now: T0 },
+  );
+  for (let i = 0; i < TRIES_PER_CLIENT; i++) await from({ 'x-real-ip': '192.0.2.1' }, WRONG);
+  assert.equal((await from({ 'x-real-ip': '192.0.2.1' }, ADMIN_KEY)).status, 429);
+  assert.equal((await from({ 'x-forwarded-for': '192.0.2.1, 10.1.1.1' }, ADMIN_KEY)).status, 429, 'the first forwarded address is the caller');
+  assert.equal((await from({ 'x-real-ip': '192.0.2.2' }, ADMIN_KEY)).status, 200);
+});
+
+test('handleSummary answers 503 for right and wrong keys alike when the try limit cannot be read', async () => {
+  const db = { query: async () => { throw new Error('connection string secret'); } };
+  for (const key of [ADMIN_KEY, WRONG]) {
+    const res = await tryKey(db, key);
+    assert.equal(res.status, 503);
+    assert.equal((await res.text()).includes('secret'), false);
   }
 });

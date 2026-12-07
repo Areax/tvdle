@@ -118,7 +118,9 @@ async function api(req, res, url) {
   }
   const response = url.pathname.endsWith('/play')
     ? await handleEvent(request, { db, rules: makeRules(await readShows(), new Date()) })
-    : await handleSummary(request, { db, adminKey: ADMIN_KEY, today: new Date().toISOString().slice(0, 10) });
+    : await handleSummary(request, {
+      db, adminKey: ADMIN_KEY, today: new Date().toISOString().slice(0, 10), client: req.socket.remoteAddress,
+    });
   await sendResponse(res, response);
 }
 
