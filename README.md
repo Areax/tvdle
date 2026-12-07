@@ -54,7 +54,7 @@ The code is in `site/server/` (`plays.js` holds the SQL, validation and summary,
 
 **Environment variables (Vercel project settings).**
 
-- `DATABASE_URL`: set by the Neon integration (Vercel Marketplace, Storage). The table is created on first use.
+- `DATABASE_URL`: set by the Neon integration (Vercel Marketplace, Storage). The table is created on first use. The live setup uses Neon's Free plan, with the option "Create database branch for deployment" ticked for Preview, so every preview deployment writes to its own copy and test plays never reach the production table. A new connection or a changed variable only applies to deployments made afterwards.
 - `ADMIN_KEY`: chosen by the owner, 16 characters or more. Without it the dashboard answers "not configured". Redeploy after changing it.
 
 **Dashboard.** Open `/admin/` on the live site and enter the admin key. The key stays in that browser tab only (`sessionStorage`); "Lock" forgets it. The page is not linked from the game and asks search engines not to index it.
