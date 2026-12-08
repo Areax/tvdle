@@ -38,6 +38,7 @@ The tests need `npm install` in the repository root first.
 - Six guesses. A guess must be picked from the search list. Skip uses up a guess.
 - Each miss opens the next clue: years on air, genre, network, top episode, lead.
 - Stats and the share text keep the first result. "Try again" starts a practice run that changes neither.
+- Each guess gets a colour, in the guess list and as one square in the share text: green for the right show, yellow for a close guess, red for a wrong one, grey for a skip. A guess is close when it shares a franchise with the answer (`FRANCHISES` in `site/js/logic.js`) or its first listed genre falls in the same broad family (`GENRE_FAMILIES`: crime and thriller, sci-fi/fantasy/horror, drama, comedy, animation). Every show in the pool must belong to a family; a test checks it.
 
 ## Play results and dashboard
 

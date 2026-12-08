@@ -106,13 +106,70 @@ export function cleanUrl(href) {
   return String(href).split('#')[0].split('?')[0];
 }
 
-export function shareSquares(avgs) {
-  return avgs.map((a) => tierOf(a).emoji).join('');
+// One square per guess used, like the guess list: right, close, wrong or skipped.
+export const MARK_EMOJI = { hit: '🟩', close: '🟨', miss: '🟥', skip: '⬜' };
+
+export function shareSquares(marks) {
+  return marks.map((m) => MARK_EMOJI[m.kind] || MARK_EMOJI.miss).join('');
 }
 
-export function shareText({ number, won, guessesUsed, avgs, url }) {
+export function shareText({ number, won, guessesUsed, marks, url }) {
   const score = won ? guessesUsed + '/' + MAX_GUESSES : 'X/' + MAX_GUESSES;
-  return GAME_NAME + ' No. ' + number + ' · ' + score + '\n' + shareSquares(avgs) + '\n' + cleanUrl(url);
+  return GAME_NAME + ' No. ' + number + ' · ' + score + '\n' + shareSquares(marks) + '\n' + cleanUrl(url);
+}
+
+/* ---------- Close guesses ---------- */
+// A wrong guess is "close" when it shares a franchise with the answer, or its main genre
+// (the first one listed) falls in the same broad family. The franchise list is also used by
+// tools/build-data.mjs to keep related shows apart in the schedule.
+
+export const FRANCHISES = [
+  ['dexter', 'dexter-new-blood', 'dexter-resurrection'],
+  ['breaking-bad', 'better-call-saul'],
+  ['game-of-thrones', 'house-of-the-dragon'],
+  ['arrow', 'the-flash'],
+  ['the-mandalorian', 'andor'],
+  ['wandavision', 'loki'],
+];
+
+export const GENRE_FAMILIES = [
+  { key: 'crime', name: 'Crime & thriller',
+    genres: ['Crime', 'Thriller', 'Political thriller', 'Spy thriller', 'Heist', 'Action'] },
+  { key: 'speculative', name: 'Sci-fi, fantasy & horror',
+    genres: ['Sci-fi', 'Fantasy', 'Urban fantasy', 'Superhero', 'Horror', 'Horror anthology',
+      'Post-apocalyptic drama', 'Dystopian drama', 'Mystery'] },
+  { key: 'drama', name: 'Drama',
+    genres: ['Drama', 'Period drama', 'Historical drama', 'Medical drama', 'Teen drama', 'Legal drama',
+      'Political drama', 'Western', 'Martial arts'] },
+  { key: 'comedy', name: 'Comedy',
+    genres: ['Comedy', 'Comedy-drama', 'Sitcom', 'Medical comedy', 'Musical', 'Dark comedy'] },
+  { key: 'animation', name: 'Animation', genres: ['Animation', 'Anime'] },
+];
+
+export function franchiseOf(id) {
+  return FRANCHISES.findIndex((f) => f.includes(id));
+}
+
+export function genreFamily(show) {
+  const main = String((show && show.genres) || '').split(' · ')[0].trim();
+  return GENRE_FAMILIES.find((f) => f.genres.includes(main)) || null;
+}
+
+// How one guess relates to the answer: { kind: 'hit' | 'close' | 'miss' | 'skip', why? }.
+// `why` is 'franchise' or the genre family's name for a close guess.
+export function markGuess(guess, answer) {
+  if (guess == null) return { kind: 'skip' };
+  if (guess.id === answer.id) return { kind: 'hit' };
+  const f = franchiseOf(guess.id);
+  if (f >= 0 && f === franchiseOf(answer.id)) return { kind: 'close', why: 'franchise' };
+  const a = genreFamily(answer);
+  if (a && a === genreFamily(guess)) return { kind: 'close', why: a.name };
+  return { kind: 'miss' };
+}
+
+// Marks for a list of guessed ids (null = skip), looked up in `byId`.
+export function markGuesses(ids, answer, byId) {
+  return ids.map((id) => markGuess(id == null ? null : (byId[id] || { id, genres: '' }), answer));
 }
 
 /* ---------- Search ---------- */

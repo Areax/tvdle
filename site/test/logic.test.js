@@ -89,16 +89,40 @@ test('season averages ignore unrated episodes', () => {
   assert.equal(L.seasonAverage([84, 85]), 85); // 84.5 rounds up
 });
 
-test('share text for a win and a loss', () => {
-  const avgs = [89, 89, 80, null, 96, 70, 55, 40];
+test('share text has one square per guess: right, close, wrong, skipped', () => {
+  const marks = (...kinds) => kinds.map((kind) => ({ kind }));
   assert.equal(
-    L.shareText({ number: 37, won: true, guessesUsed: 4, avgs: [89, 89, 80], url: 'https://john.fun/finale/?n=3#x' }),
-    'Showtime! No. 37 · 4/6\n🟩🟩🟨\nhttps://john.fun/finale/',
+    L.shareText({ number: 37, won: true, guessesUsed: 4, marks: marks('miss', 'skip', 'close', 'hit'), url: 'https://john.fun/finale/?n=3#x' }),
+    'Showtime! No. 37 · 4/6\n🟥⬜🟨🟩\nhttps://john.fun/finale/',
   );
   assert.equal(
-    L.shareText({ number: 5, won: false, guessesUsed: 6, avgs, url: 'http://localhost:8000/swarm/c/' }),
-    'Showtime! No. 5 · X/6\n🟩🟩🟨⬜🟦🟧🟥🟪\nhttp://localhost:8000/swarm/c/',
+    L.shareText({ number: 5, won: false, guessesUsed: 6, marks: marks('miss', 'miss', 'close', 'skip', 'close', 'miss'), url: 'http://localhost:8000/swarm/c/' }),
+    'Showtime! No. 5 · X/6\n🟥🟥🟨⬜🟨🟥\nhttp://localhost:8000/swarm/c/',
   );
+});
+
+test('markGuess: same franchise or same genre family is close', () => {
+  const show = (id, genres) => ({ id, genres });
+  const dexterNew = show('dexter-new-blood', 'Crime · Drama · Mystery');
+  const resurrection = show('dexter-resurrection', 'Crime · Drama · Mystery');
+  const ozark = show('ozark', 'Crime · Drama · Thriller');
+  const killingEve = show('killing-eve', 'Spy thriller · Dark comedy');
+  const office = show('the-office', 'Sitcom · Mockumentary');
+  const scrubs = show('scrubs', 'Medical comedy · Sitcom');
+  const witcher = show('the-witcher', 'Fantasy · Action');
+  assert.deepEqual(L.markGuess(resurrection, resurrection), { kind: 'hit' });
+  assert.deepEqual(L.markGuess(null, resurrection), { kind: 'skip' });
+  assert.deepEqual(L.markGuess(dexterNew, resurrection), { kind: 'close', why: 'franchise' });
+  assert.deepEqual(L.markGuess(ozark, resurrection), { kind: 'close', why: 'Crime & thriller' });
+  assert.deepEqual(L.markGuess(killingEve, ozark), { kind: 'close', why: 'Crime & thriller' });
+  assert.deepEqual(L.markGuess(scrubs, office), { kind: 'close', why: 'Comedy' });
+  assert.deepEqual(L.markGuess(office, witcher), { kind: 'miss' });
+  // franchise wins even across families
+  assert.deepEqual(L.markGuess(show('better-call-saul', 'Crime · Drama'), show('breaking-bad', 'Sci-fi')), { kind: 'close', why: 'franchise' });
+  // a genre outside every family is never close by genre
+  assert.deepEqual(L.markGuess(show('a', 'Gameshow'), show('b', 'Gameshow')), { kind: 'miss' });
+  const byId = { ozark, 'the-office': office };
+  assert.deepEqual(L.markGuesses(['the-office', null, 'ozark'], resurrection, byId).map((m) => m.kind), ['miss', 'skip', 'close']);
 });
 
 const SHOWS = [

@@ -583,9 +583,19 @@ function buildPlayPart() {
 
   els.input.addEventListener('input', updateList);
   els.input.addEventListener('keydown', onInputKey);
-  els.input.addEventListener('focus', () => { combo.scrolled = false; if (els.input.value.trim()) updateList(); });
+  els.input.addEventListener('focus', () => {
+    combo.scrolled = false;
+    // On phones the search box sits low on the page and the list hangs below it. Without
+    // room reserved under it, the page height changed with every keystroke (8 matches,
+    // then 3) and the browser snapped the scroll position up and down.
+    if (!wideMQ.matches) document.body.classList.add('searching');
+    if (els.input.value.trim()) updateList();
+  });
   els.input.addEventListener('blur', () => setTimeout(() => {
-    if (document.activeElement !== els.input && !combo.pointer) closeList();
+    if (document.activeElement !== els.input && !combo.pointer) {
+      closeList();
+      document.body.classList.remove('searching');
+    }
   }, 150));
   els.list.addEventListener('pointerdown', (e) => { combo.pointer = true; e.preventDefault(); });
   els.list.addEventListener('mousedown', (e) => e.preventDefault());
@@ -653,7 +663,8 @@ function fitList() {
   let avail = bottomOf() - rect.bottom - 18;
   if (avail < 150 && !combo.scrolled && !wideMQ.matches) {
     combo.scrolled = true;
-    els.input.scrollIntoView({ block: 'start', behavior: 'auto' });
+    // Move the page, not the input's scroll ancestors, so the list gets the room under it.
+    window.scrollTo({ top: window.scrollY + rect.top - 12, behavior: 'auto' });
     rect = els.input.getBoundingClientRect();
     avail = bottomOf() - rect.bottom - 18;
   }
@@ -677,8 +688,19 @@ function setActive(i) {
   items.forEach((li, k) => li.setAttribute('aria-selected', k === i ? 'true' : 'false'));
   if (i >= 0 && items[i]) {
     els.input.setAttribute('aria-activedescendant', items[i].id);
-    items[i].scrollIntoView({ block: 'nearest' });
+    keepInList(items[i]);
   } else els.input.removeAttribute('aria-activedescendant');
+}
+
+// Scrolls the suggestion list (and only the list) so `li` is visible. scrollIntoView would
+// also scroll the page, and on phones the browser then scrolls back to the caret, so the
+// page jumped up and down on every key.
+function keepInList(li) {
+  const list = els.list;
+  const top = li.offsetTop;
+  const bottom = top + li.offsetHeight;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
 }
 
 function onInputKey(e) {
@@ -769,7 +791,14 @@ function historyRows(includeHit) {
       return h('li', { class: cls + ' hit' }, h('span', { html: SVG_CHECK, style: { display: 'contents' } }),
         h('span', { class: 'name' }, s.title, h('span', { class: 'sr-only' }, ', correct')));
     }
-    return h('li', { class: cls }, h('span', { html: SVG_X, style: { display: 'contents' } }),
+    const m = L.markGuess(s, ctx.show);
+    if (m.kind === 'close') {
+      const why = m.why === 'franchise' ? 'Same franchise' : 'Same genre: ' + m.why;
+      return h('li', { class: cls + ' close' }, h('span', { html: SVG_X, style: { display: 'contents' } }),
+        h('span', { class: 'name' }, s.title, h('span', { class: 'sr-only' }, ', wrong but close')),
+        h('span', { class: 'why' }, why));
+    }
+    return h('li', { class: cls + ' miss' }, h('span', { html: SVG_X, style: { display: 'contents' } }),
       h('span', { class: 'name' }, s.title, h('span', { class: 'sr-only' }, ', wrong')));
   }).filter(Boolean);
 }
@@ -804,16 +833,18 @@ function buildSummary() {
 
 function currentShareText() {
   const r = firstResult();
-  return L.shareText({ number: ctx.n, won: r.won, guessesUsed: r.used, avgs: ctx.avgs, url: location.href });
+  return L.shareText({ number: ctx.n, won: r.won, guessesUsed: r.used, marks: firstMarks(r), url: location.href });
 }
 
 function buildShareCard() {
   const first = firstResult();
+  const marks = firstMarks(first);
+  const words = { hit: 'right', close: 'close', miss: 'wrong', skip: 'skipped' };
   const squares = h('div', {
-    class: 'squares' + (ctx.avgs.length > 20 ? ' dense' : ''), role: 'img',
-    'aria-label': 'Season averages: ' + ctx.avgs.map((a) => (a == null ? 'not rated' : L.tierOf(a).key)).join(', '),
+    class: 'squares', role: 'img',
+    'aria-label': 'Your guesses: ' + marks.map((m) => words[m.kind]).join(', '),
   });
-  for (const a of ctx.avgs) squares.append(h('i', { style: { background: L.tierOf(a).bg, boxShadow: a == null ? 'inset 0 0 0 1px #D9D9D9' : 'none' } }));
+  for (const m of marks) squares.append(h('i', { class: 'mk-' + m.kind }));
   return h('div', { class: 'share-card' },
     h('div', { class: 'info' },
       h('div', { class: 'score' }, L.GAME_NAME + ' No. ' + ctx.n + ' · ' + scoreText(first)),
@@ -914,8 +945,14 @@ function firstRecord() {
 // Result that counts (stats, share): the first finished attempt.
 function firstResult() {
   const rec = firstRecord();
-  if (rec && (rec.status === 'won' || rec.status === 'lost')) return { won: rec.status === 'won', used: rec.guesses.length };
-  return { won: game.status === 'won', used: used() };
+  if (rec && (rec.status === 'won' || rec.status === 'lost')) {
+    return { won: rec.status === 'won', used: rec.guesses.length, guesses: rec.guesses };
+  }
+  return { won: game.status === 'won', used: used(), guesses: game.guesses };
+}
+
+function firstMarks(r) {
+  return L.markGuesses(r.guesses, ctx.show, byId);
 }
 
 function scoreText(r) {

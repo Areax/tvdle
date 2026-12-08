@@ -45,15 +45,18 @@ test('every puzzle 1..113 plays through: win, loss, clues, share, layout', () =>
     assert.equal(L.openClues(g), 5);
     g = L.applySkip(g);
     assert.equal(g.status, 'lost', label);
-    const lossText = L.shareText({ number: n, won: false, guessesUsed: 6, avgs, url: 'https://x.test/finale/?n=' + n });
+    const lossText = L.shareText({ number: n, won: false, guessesUsed: 6, marks: L.markGuesses(g.guesses, show, byId), url: 'https://x.test/finale/?n=' + n });
     assert.ok(lossText.startsWith(`Showtime! No. ${n} · X/6\n`), label);
-    assert.equal([...lossText.split('\n')[1]].length, show.ratings.length, label + ' squares');
+    assert.equal([...lossText.split('\n')[1]].length, 6, label + ' six squares on a loss');
+    assert.equal(lossText.split('\n')[1].endsWith('⬜'), true, label + ' the skip is grey');
+    assert.ok(L.genreFamily(show), label + ' has a genre family: ' + show.genres);
 
     // win path on guess 2
     let w = L.applySkip(L.newGame(show.id));
     w = L.applyGuess(w, show.id);
     assert.equal(w.status, 'won');
-    assert.ok(L.shareText({ number: n, won: true, guessesUsed: 2, avgs, url: 'u' }).startsWith(`Showtime! No. ${n} · 2/6`));
+    const winText = L.shareText({ number: n, won: true, guessesUsed: 2, marks: L.markGuesses(w.guesses, show, byId), url: 'u' });
+    assert.ok(winText.startsWith(`Showtime! No. ${n} · 2/6\n⬜🟩\n`), label);
 
     // the text alternative does not name the show before the end
     const summary = L.gridSummary(show, false);

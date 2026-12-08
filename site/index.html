@@ -82,13 +82,20 @@
   </div>
   <div class="sheet-body">
     <h2 class="howto-title" id="howtoTitle">How to play</h2>
-    <p class="howto-lede">One TV show a day. You get its episode ratings and nothing else.</p>
+    <p class="howto-lede">Guess the TV show from its episode ratings. A new show every day.</p>
     <ol class="steps">
-      <li><span class="num" aria-hidden="true">1</span><p><strong>Read the grid.</strong> Columns are seasons. Rows are episodes.</p></li>
-      <li><span class="num" aria-hidden="true">2</span><p><strong>Name the show.</strong> Six guesses.</p></li>
-      <li><span class="num" aria-hidden="true">3</span><p><strong>Each miss opens a clue.</strong> Years, genre, network, top episode, lead.</p></li>
+      <li><span class="num" aria-hidden="true">1</span><p><strong>Read the grid.</strong> Each column is a season, each row an episode. Each square is that episode’s IMDb rating. Tap a square to see its number.</p></li>
+      <li><span class="num" aria-hidden="true">2</span><p><strong>Guess the show.</strong> Type a name and pick it from the list. You have 6 guesses. Stuck? Skip, but it uses a guess.</p></li>
+      <li><span class="num" aria-hidden="true">3</span><p><strong>Get clues.</strong> Every wrong guess or skip shows a clue: years on air, genre, network, best episode, lead actor.</p></li>
     </ol>
-    <h3 class="eyebrow ink">Colour is the rating</h3>
+    <h3 class="eyebrow ink">Your guesses</h3>
+    <ul class="legend marks">
+      <li><span class="mark mk-hit" aria-hidden="true"></span>Right show</li>
+      <li><span class="mark mk-close" aria-hidden="true"></span>Close: same franchise or same kind of show</li>
+      <li><span class="mark mk-miss" aria-hidden="true"></span>Wrong</li>
+      <li><span class="mark mk-skip" aria-hidden="true"></span>Skipped</li>
+    </ul>
+    <h3 class="eyebrow ink">Grid colours: the rating</h3>
     <ul class="legend">
       <li><span class="chip" style="background:#1F5FE0;color:#FFFFFF">9.5+</span>All-timer</li>
       <li><span class="chip" style="background:#F59B3A;color:#111111">6.5+</span>Mixed</li>
@@ -97,7 +104,7 @@
       <li><span class="chip" style="background:#F4CE3B;color:#111111">7.5+</span>Good</li>
       <li><span class="chip" style="background:#4A1F6E;color:#FFFFFF">&lt; 5</span>Disaster</li>
     </ul>
-    <p class="howto-note">Grey squares with <b>?</b> are episodes not rated yet. When a grid is too big for its numbers, tap or arrow through the cells to read them.</p>
+    <p class="howto-note">Grey squares with <b>?</b> are episodes not rated yet.</p>
   </div>
   <div class="sheet-foot">
     <button type="button" class="btn btn-solid btn-big" data-close id="howtoPlay">Play today’s show</button>

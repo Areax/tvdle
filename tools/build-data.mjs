@@ -14,6 +14,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { franchiseOf } from '../site/js/logic.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'data/shows.json');
@@ -214,15 +215,6 @@ function shuffled(list, seed) {
   return out;
 }
 
-const FRANCHISES = [
-  ['dexter', 'dexter-new-blood', 'dexter-resurrection'],
-  ['breaking-bad', 'better-call-saul'],
-  ['game-of-thrones', 'house-of-the-dragon'],
-  ['arrow', 'the-flash'],
-  ['the-mandalorian', 'andor'],
-  ['wandavision', 'loki'],
-];
-const franchiseOf = (id) => FRANCHISES.findIndex((f) => f.includes(id));
 
 function schedule(ids) {
   const first = 'dexter-resurrection';
