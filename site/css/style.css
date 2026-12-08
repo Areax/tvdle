@@ -262,8 +262,9 @@ body.searching { padding-bottom: 70vh; }
 .hrow .name { flex: 1 1 auto; min-width: 40px; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow.hit { background: var(--ink); color: #fff; }
 .hrow.miss { box-shadow: inset 4px 0 0 var(--mk-miss); }
-.hrow.close { background: #FDF3C4; box-shadow: inset 4px 0 0 var(--mk-close); }
-.hrow .why { flex: none; font-size: 12px; font-weight: 600; color: #6B5A00; white-space: nowrap; }
+.hrow.close { background: #FDF3C4; box-shadow: inset 4px 0 0 var(--mk-close); flex-wrap: wrap; row-gap: 0; padding-top: 7px; padding-bottom: 7px; }
+/* The reason sits on its own line under the name, so a long reason never squeezes the name. */
+.hrow .why { flex: 1 0 100%; padding-left: 24px; font-size: 12px; font-weight: 600; color: #6B5A00; }
 
 /* ---------- Result ---------- */
 
