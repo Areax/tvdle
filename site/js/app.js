@@ -23,7 +23,7 @@ let midnightTimer = 0;
 let unseen = null; // first game of a puzzle that started while the tab was hidden
 
 const els = {};
-const combo = { opts: [], active: -1, scrolled: false, pointer: false };
+const combo = { opts: [], active: -1, pointer: false };
 const gridState = { focus: null, sel: null, layout: null, numbers: false };
 const wideMQ = window.matchMedia('(min-width: 900px)');
 
@@ -258,6 +258,7 @@ function render() {
   els.layout.classList.toggle('side', m === 'side');
   els.layout.classList.toggle('wide', m === 'wide');
   els.layout.classList.toggle('done', done());
+  document.body.classList.toggle('docked', !done() && !wideMQ.matches);
   renderClues();
   renderPlay();
   if (!done()) {
@@ -584,18 +585,10 @@ function buildPlayPart() {
   els.input.addEventListener('input', updateList);
   els.input.addEventListener('keydown', onInputKey);
   els.input.addEventListener('focus', () => {
-    combo.scrolled = false;
-    // On phones the search box sits low on the page and the list hangs below it. Without
-    // room reserved under it, the page height changed with every keystroke (8 matches,
-    // then 3) and the browser snapped the scroll position up and down.
-    if (!wideMQ.matches) document.body.classList.add('searching');
     if (els.input.value.trim()) updateList();
   });
   els.input.addEventListener('blur', () => setTimeout(() => {
-    if (document.activeElement !== els.input && !combo.pointer) {
-      closeList();
-      document.body.classList.remove('searching');
-    }
+    if (document.activeElement !== els.input && !combo.pointer) closeList();
   }, 150));
   els.list.addEventListener('pointerdown', (e) => { combo.pointer = true; e.preventDefault(); });
   els.list.addEventListener('mousedown', (e) => e.preventDefault());
@@ -612,7 +605,8 @@ function buildPlayPart() {
   });
   els.skip.addEventListener('click', doSkip);
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', () => { if (!els.list.hidden) fitList(); });
+    window.visualViewport.addEventListener('resize', followKeyboard);
+    window.visualViewport.addEventListener('scroll', followKeyboard);
   }
   setupGridEvents();
 }
@@ -656,19 +650,26 @@ function updateList() {
   countTimer = setTimeout(() => announce(k + (k === 1 ? ' show matches. ' : ' shows match. ') + top + ' is highlighted. Press Enter to guess it, or use the arrow keys to choose another.'), 400);
 }
 
+// On phones the search box is docked to the bottom of the screen (body.docked), so the
+// page never has to scroll to make room for the list: the list opens upward instead.
+function docked() { return document.body.classList.contains('docked'); }
+
 function fitList() {
   const vv = window.visualViewport;
-  const bottomOf = () => (vv ? vv.offsetTop + vv.height : window.innerHeight);
-  let rect = els.input.getBoundingClientRect();
-  let avail = bottomOf() - rect.bottom - 18;
-  if (avail < 150 && !combo.scrolled && !wideMQ.matches) {
-    combo.scrolled = true;
-    // Move the page, not the input's scroll ancestors, so the list gets the room under it.
-    window.scrollTo({ top: window.scrollY + rect.top - 12, behavior: 'auto' });
-    rect = els.input.getBoundingClientRect();
-    avail = bottomOf() - rect.bottom - 18;
-  }
+  const rect = els.input.getBoundingClientRect();
+  const avail = docked()
+    ? rect.top - (vv ? vv.offsetTop : 0) - 18
+    : (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.bottom - 18;
   els.list.style.maxHeight = Math.max(132, Math.min(264, Math.floor(avail))) + 'px';
+}
+
+// Keeps the docked search box just above the on-screen keyboard. Browsers that shrink only
+// the visual viewport (iOS Safari) would otherwise leave a bottom-fixed bar under the keyboard.
+function followKeyboard() {
+  const vv = window.visualViewport;
+  const gap = docked() ? Math.max(0, document.documentElement.clientHeight - vv.height - vv.offsetTop) : 0;
+  document.documentElement.style.setProperty('--kb', Math.round(gap) + 'px');
+  if (els.list && !els.list.hidden) fitList();
 }
 
 function closeList() {
@@ -777,7 +778,12 @@ function afterMove(show, cluesBefore) {
   }
   msg += ' Guess ' + (used() + 1) + ' of 6.';
   announce(msg);
-  if (show) els.input.focus();
+  if (!show) return;
+  if (!docked()) { els.input.focus(); return; }
+  // Phone: let the keyboard drop so the new row and clue are visible, and bring the row into view.
+  els.input.blur();
+  const row = els.history.lastElementChild;
+  if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 function historyRows(includeHit) {
@@ -806,6 +812,8 @@ function historyRows(includeHit) {
 function renderPlay() {
   if (done()) return;
   els.counter.textContent = 'Guess ' + (used() + 1) + ' of 6';
+  // The docked search box on phones has no room for the counter, so the placeholder carries it.
+  els.input.placeholder = docked() ? 'Guess ' + (used() + 1) + ' of 6: search a show' : 'Search a show';
   els.history.replaceChildren(...historyRows(false));
 }
 

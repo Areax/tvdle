@@ -215,7 +215,6 @@ button, input { font-family: var(--font); }
 .guess-label { font-size: 14px; font-weight: 800; }
 .counter { font-size: 13px; font-weight: 500; color: var(--grey); }
 .combo { position: relative; margin-top: 6px; }
-body.searching { padding-bottom: 70vh; }
 .combo-row { display: flex; gap: 8px; }
 #guess {
   flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 12px;
@@ -265,6 +264,28 @@ body.searching { padding-bottom: 70vh; }
 .hrow.close { background: #FDF3C4; box-shadow: inset 4px 0 0 var(--mk-close); flex-wrap: wrap; row-gap: 0; padding-top: 7px; padding-bottom: 7px; }
 /* The reason sits on its own line under the name, so a long reason never squeezes the name. */
 .hrow .why { flex: 1 0 100%; padding-left: 24px; font-size: 12px; font-weight: 600; color: #6B5A00; }
+
+/* Phone: the search box is docked to the bottom of the screen and follows the keyboard (--kb is
+   set from the visual viewport). The suggestion list opens upward from it. */
+@media (max-width: 899px) {
+  body.docked { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body.docked .guess-head {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  body.docked .combo {
+    position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 30; margin: 0;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: var(--bg); border-top: 2px solid var(--ink);
+  }
+  body.docked .combo-row { max-width: 560px; margin: 0 auto; }
+  body.docked .sug {
+    top: auto; bottom: calc(100% + 6px); left: 16px; right: 16px; max-width: 560px; margin: 0 auto;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.14);
+  }
+  body.docked .history { margin-top: 0; }
+  body.docked .hrow { scroll-margin-bottom: calc(100px + env(safe-area-inset-bottom)); }
+}
 
 /* ---------- Result ---------- */
 
