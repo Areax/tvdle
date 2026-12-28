@@ -1,0 +1,55 @@
+/* Showtime! movies: the score tiles, the running time and the franchise strip.
+   Everything else (page, clues, search box, result, dialogs) comes from style.css. */
+
+.layout.movie { --board-w: 400px; }
+.layout.movie[aria-busy="false"] .board { display: flex; flex-direction: column; gap: 10px; }
+
+.scores { display: flex; flex-direction: column; gap: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile {
+  border-radius: 12px; min-height: 84px; padding: 10px 6px 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; text-align: center;
+}
+.tile-label { font-size: 10px; line-height: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.tile-num { font-size: 34px; line-height: 1; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+.runtime {
+  border: 2px solid var(--ink); border-radius: 12px; min-height: 52px; padding: 6px 14px;
+  display: flex; align-items: center; gap: 10px;
+}
+.runtime .eyebrow { flex: 1; }
+.runtime-val { font-size: 24px; line-height: 1; font-weight: 900; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.runtime-min { font-size: 13px; font-weight: 600; color: var(--grey); font-variant-numeric: tabular-nums; }
+
+.strip-block { display: flex; flex-direction: column; gap: 4px; }
+.strip-block .clues-title { height: 22px; }
+.strip-note, .standalone { margin: 0 0 4px; font-size: 13px; line-height: 1.35; font-weight: 500; color: var(--grey); }
+.strip { display: grid; gap: 4px; align-items: stretch; font-variant-numeric: tabular-nums; }
+.strip .sl { display: flex; align-items: center; font-size: 11px; font-weight: 700; color: var(--grey); }
+.strip .sh { display: flex; align-items: center; justify-content: center; height: 22px; font-size: 12px; font-weight: 800; }
+.strip .sh.me { background: var(--ink); color: #fff; border-radius: 6px; }
+.strip .sc, .strip .sm {
+  display: flex; align-items: center; justify-content: center; height: 28px; border-radius: 6px;
+  font-size: 12px; line-height: 1; font-weight: 800; white-space: nowrap;
+}
+.strip .sm { font-weight: 700; color: var(--ink); background: var(--fill); }
+.strip .sc.me, .strip .sm.me { outline: 2px solid var(--ink); outline-offset: 1px; }
+.strip-names { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 500; }
+.strip-names li { display: flex; gap: 8px; align-items: baseline; }
+.strip-names li.me { font-weight: 800; }
+.strip-names .k { flex: none; width: 18px; text-align: right; color: var(--grey); font-weight: 700; font-variant-numeric: tabular-nums; }
+.strip-names .y { color: var(--grey); font-weight: 500; }
+
+/* Guess rows: the year hint sits to the right of the title. */
+.hrow .yr { flex: none; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hrow.close .yr { color: #6B5A00; }
+.clue .val.letters { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.08em; font-size: 13px; }
+
+@media (max-width: 359px) {
+  .tile-num { font-size: 28px; }
+}
+@media (min-width: 900px) {
+  .layout.movie .board { padding-top: 0; }
+  .tile { min-height: 96px; }
+  .tile-num { font-size: 38px; }
+}

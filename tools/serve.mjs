@@ -7,8 +7,8 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureSchema, makeRules, storeEvent, validateEvent } from '../site/server/plays.js';
-import { handleEvent, handleSummary } from '../site/server/http.js';
+import { ensureSchema, makeRules, makeMovieRules, storeEvent, validateEvent } from '../site/server/plays.js';
+import { handleEvent, handleSummary, handleRoom, handleRoomResult } from '../site/server/http.js';
 import { setDb } from '../site/server/db.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,8 +36,15 @@ const TYPES = {
 
 /* ---------- database ---------- */
 
-async function readShows() {
-  return JSON.parse(await readFile(join(ROOT, 'site', 'data', 'shows.json'), 'utf8'));
+const readData = async (...path) => JSON.parse(await readFile(join(ROOT, 'site', 'data', ...path), 'utf8'));
+const readShows = () => readData('shows.json');
+
+// Titles a room may be made for. Empty sets when the pools have not been built yet.
+async function roomTitles() {
+  const ids = async (path, key) => {
+    try { return new Set((await readData(...path))[key].map((r) => r[0])); } catch { return new Set(); }
+  };
+  return { movie: await ids(['movies.json'], 'movies'), tv: await ids(['tv', 'index.json'], 'shows') };
 }
 
 async function openDb() {
@@ -116,11 +123,23 @@ async function api(req, res, url) {
     res.end(JSON.stringify({ error: 'storage unavailable' }));
     return;
   }
-  const response = url.pathname.endsWith('/play')
-    ? await handleEvent(request, { db, rules: makeRules(await readShows(), new Date()) })
-    : await handleSummary(request, {
-      db, adminKey: ADMIN_KEY, today: new Date().toISOString().slice(0, 10), client: req.socket.remoteAddress,
+  const client = req.socket.remoteAddress;
+  let response;
+  if (url.pathname.endsWith('/play')) {
+    const now = new Date();
+    const shows = await readShows();
+    let movies = null;
+    try { movies = await readData('movies.json'); } catch { /* not built yet */ }
+    response = await handleEvent(request, {
+      db, rules: (game) => (game === 'movies' && movies ? makeMovieRules(movies, now) : makeRules(shows, now)),
     });
+  } else if (url.pathname.endsWith('/room')) {
+    response = await handleRoom(request, { db, titles: roomTitles, salt: ADMIN_KEY, client });
+  } else if (url.pathname.endsWith('/room-result')) {
+    response = await handleRoomResult(request, { db });
+  } else {
+    response = await handleSummary(request, { db, adminKey: ADMIN_KEY, today: new Date().toISOString().slice(0, 10), client });
+  }
   await sendResponse(res, response);
 }
 
@@ -152,7 +171,7 @@ async function serveFile(req, res, url) {
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost:' + PORT);
-    if (url.pathname === '/site/api/play' || url.pathname === '/site/api/summary') await api(req, res, url);
+    if (/^\/site\/api\/(play|summary|room|room-result)$/.test(url.pathname)) await api(req, res, url);
     else await serveFile(req, res, url);
   } catch {
     if (!res.headersSent) res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });

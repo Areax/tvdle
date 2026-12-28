@@ -2,7 +2,8 @@
 // a fake in tests). Unavailable or corrupt storage never throws: it falls back to defaults.
 import { sanitizeStats } from './logic.js';
 
-const KEY = 'showtime:v1';
+const KEY = 'showtime:v1'; // the TV game
+export const MOVIE_KEY = 'showtime:movies:v1'; // the movie game keeps its own games and stats
 
 export const OUTBOX_MAX = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,10 +54,10 @@ export function getStorage() {
   }
 }
 
-export function load(storage) {
+export function load(storage, key = KEY) {
   if (!storage) return emptyData();
   try {
-    const raw = storage.getItem(KEY);
+    const raw = storage.getItem(key);
     if (!raw) return emptyData();
     const d = JSON.parse(raw);
     if (!d || typeof d !== 'object') return emptyData();
@@ -76,10 +77,10 @@ export function load(storage) {
   }
 }
 
-export function save(storage, data) {
+export function save(storage, data, key = KEY) {
   if (!storage) return false;
   try {
-    storage.setItem(KEY, JSON.stringify(data));
+    storage.setItem(key, JSON.stringify(data));
     return true;
   } catch {
     return false;

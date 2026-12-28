@@ -4,6 +4,8 @@
 // The SQL avoids driver differences: one statement per call, counts cast to int, no date,
 // timestamp or numeric columns in results.
 
+import { ROOM_SCHEMA } from './rooms.js';
+
 export const SCHEMA = [
   `create table if not exists plays (
     id bigserial primary key,
@@ -22,6 +24,24 @@ export const SCHEMA = [
   )`,
   'create index if not exists plays_puzzle on plays (puzzle)',
   'create index if not exists plays_day on plays (day)',
+  // The movie game's results: the same shape, in a table of their own.
+  `create table if not exists movie_plays (
+    id bigserial primary key,
+    player uuid not null,
+    puzzle integer not null check (puzzle between 1 and 100000),
+    mode text not null check (mode in ('daily', 'archive', 'practice')),
+    type text not null check (type in ('open', 'finish')),
+    show_id text not null,
+    day text not null,
+    won boolean,
+    used smallint,
+    skips smallint,
+    guesses jsonb,
+    created_at timestamptz not null default now(),
+    constraint movie_plays_once unique (player, puzzle, mode, type)
+  )`,
+  'create index if not exists movie_plays_puzzle on movie_plays (puzzle)',
+  'create index if not exists movie_plays_day on movie_plays (day)',
   // Dashboard key tries (see tries.js): a salted hash of the caller and the time in epoch seconds.
   `create table if not exists key_tries (
     id bigserial primary key,
@@ -32,7 +52,7 @@ export const SCHEMA = [
 ];
 
 export async function ensureSchema(db) {
-  for (const statement of SCHEMA) await db.query(statement, []);
+  for (const statement of [...SCHEMA, ...ROOM_SCHEMA]) await db.query(statement, []);
 }
 
 /* ---------- validation ---------- */
@@ -41,6 +61,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const TYPES = ['open', 'finish'];
 const MODES = ['daily', 'archive', 'practice'];
+export const GAMES = ['tv', 'movies'];
+const TABLES = { tv: 'plays', movies: 'movie_plays' };
 const DAY_MS = 86400000;
 
 function isPlainObject(x) {
@@ -67,6 +89,8 @@ export function validateEvent(body, rules) {
   if (!isPlainObject(body)) return fail('body must be a JSON object');
   if (body.v !== 1) return fail('unknown version');
   const { type, player, puzzle, mode, show, day } = body;
+  const game = body.game === undefined ? 'tv' : body.game;
+  if (!GAMES.includes(game)) return fail('bad game');
   if (!TYPES.includes(type)) return fail('bad type');
   if (!MODES.includes(mode)) return fail('bad mode');
   if (typeof player !== 'string' || !UUID.test(player)) return fail('bad player');
@@ -95,6 +119,8 @@ export function validateEvent(body, rules) {
     event.guesses = [...guesses];
   }
 
+  // `rules` is one set of rules, or a function that gives the rules of a game.
+  if (typeof rules === 'function') rules = rules(game);
   if (rules) {
     if (puzzle > rules.maxPuzzle) return fail('puzzle not released');
     const sch = rules.schedule;
@@ -102,7 +128,7 @@ export function validateEvent(body, rules) {
     if (event.guesses && event.guesses.some((g) => g !== null && !rules.ids.has(g))) return fail('unknown show guessed');
     if (day < rules.minDay || day > rules.maxDay) return fail('day out of range');
   }
-  return { ok: true, event };
+  return { ok: true, event, game };
 }
 
 // Rules for validateEvent from the parsed data/shows.json, by UTC date.
@@ -118,11 +144,17 @@ export function makeRules(showsData, now = new Date()) {
   };
 }
 
+// The same rules from the parsed data/movies.json.
+export function makeMovieRules(moviesData, now = new Date()) {
+  return makeRules({ meta: moviesData.meta, schedule: moviesData.schedule, shows: moviesData.movies.map((r) => ({ id: r[0] })) }, now);
+}
+
 /* ---------- storage ---------- */
 
-export async function storeEvent(db, event) {
+// `game` picks the table: 'tv' (the default) or 'movies'.
+export async function storeEvent(db, event, game = 'tv') {
   const rows = await db.query(
-    `insert into plays (player, puzzle, mode, type, show_id, day, won, used, skips, guesses)
+    `insert into ${TABLES[game] || 'plays'} (player, puzzle, mode, type, show_id, day, won, used, skips, guesses)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
      on conflict (player, puzzle, mode, type) do nothing
      returning 1 as stored`,
@@ -232,17 +264,20 @@ function groupBy(rows, key) {
   return m;
 }
 
-export async function summary(db, { days = 30, today }) {
+export async function summary(db, { days = 30, today, game = 'tv' }) {
+  const table = TABLES[game];
+  if (!table) throw new Error('bad game');
+  const q = (sql, params) => db.query(sql.replace(/from plays\b/g, 'from ' + table), params);
   const to = dayIndex(today);
   if (to == null) throw new Error('bad today');
   const from = isoOf(to - (days - 1));
   const [puzzleRows, showRows, wrongRows, playerRows, dayRows, runRows] = await Promise.all([
-    db.query(PUZZLES_SQL, []),
-    db.query(SHOWS_SQL, []),
-    db.query(WRONG_SQL, []),
-    db.query(PLAYERS_SQL, []),
-    db.query(DAYS_SQL, [from]),
-    db.query(RUNS_SQL, []),
+    q(PUZZLES_SQL, []),
+    q(SHOWS_SQL, []),
+    q(WRONG_SQL, []),
+    q(PLAYERS_SQL, []),
+    q(DAYS_SQL, [from]),
+    q(RUNS_SQL, []),
   ]);
 
   const shows = groupBy(showRows, 'puzzle');
@@ -284,6 +319,7 @@ export async function summary(db, { days = 30, today }) {
   const current = latest ? runs.filter((r) => r.last >= latest - 1).map((r) => r.run) : [];
 
   return {
+    game,
     range: { days, from, to: today },
     totals,
     days: dayRows.map((r) => ({

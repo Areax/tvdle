@@ -3,6 +3,9 @@ import * as L from './logic.js';
 import { CONFIG } from './config.js';
 import { getStorage, load, save, puzzleStatus } from './store.js';
 import { ensurePlayer, track, flush } from './plays.js';
+import { mountNav } from './nav.js';
+import * as R from './rooms.js';
+import { searchTitles, movieShareText } from './movie-logic.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
@@ -10,10 +13,11 @@ const SVG_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 
 const storage = getStorage();
 let data = load(storage);
+const rooms = R.loadRooms(storage); // Make your own: saved room games and the player's name
 let DB = null;
 let byId = {};
 let idSet = new Set();
-let ctx = null; // { n, today, archive, replay, show, avgs, rows }
+let ctx = null; // { n, today, archive, replay, show, avgs, rows, room?, resultsOnly? }
 let game = null;
 let lastWidth = -1;
 let budgetH = 0;
@@ -58,6 +62,11 @@ function announce(msg) {
 
 function persist() {
   const rec = { answer: game.answer, guesses: game.guesses, status: game.status };
+  if (ctx.room) {
+    rooms.games[ctx.room.code] = { ...rec, posted: ctx.room.posted };
+    R.saveRooms(storage, rooms);
+    return;
+  }
   if (ctx.replay) data.replay[ctx.n] = rec; // practice run: the first result is never overwritten
   else if (ctx.archive) data.archive[ctx.n] = rec;
   else data.daily[ctx.n] = rec;
@@ -78,7 +87,7 @@ function displayUrl(url) {
 // Without working storage every page load would count as a new player, so nothing is sent.
 function report(type, mode, g, day) {
   try {
-    if (!storage) return;
+    if (!storage || ctx.room) return; // room puzzles are not counted
     const ev = L.buildEvent({
       type, mode, player: ensurePlayer(data), puzzle: ctx.n, show: ctx.show.id, day: day || L.localDay(new Date()), game: g,
     });
@@ -106,15 +115,8 @@ function setOptOut(off) {
 
 /* ---------- boot ---------- */
 
-function applyConfig() {
-  for (const a of document.querySelectorAll('#back, [data-back]')) {
-    a.textContent = '← ' + CONFIG.backLabel;
-    a.setAttribute('href', CONFIG.backUrl);
-  }
-}
-
 async function boot() {
-  applyConfig();
+  mountNav('tv');
   els.layout = $('layout');
   els.brand = document.querySelector('.brand'); // always as wide as the page content
   els.board = $('board');
@@ -129,11 +131,16 @@ async function boot() {
   els.dateline = $('dateline');
   setupDialogs();
   try { if (storage && !data.player) { ensurePlayer(data); save(storage, data); } } catch { /* ignore */ }
+  const code = R.roomCodeFrom(location.search);
+  let room = null;
   try {
-    const res = await fetch(CONFIG.dataUrl, { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    DB = await res.json();
-    if (!DB || !Array.isArray(DB.shows) || !Array.isArray(DB.schedule) || !DB.meta) throw new Error('Bad data');
+    if (code) {
+      room = await loadRoom(code);
+      if (!room) return;
+    } else {
+      DB = await getJson(CONFIG.dataUrl);
+      if (!DB || !Array.isArray(DB.shows) || !Array.isArray(DB.schedule) || !DB.meta) throw new Error('Bad data');
+    }
   } catch (err) {
     $('loading').textContent = 'Could not load the shows. Check your connection and reload.';
     return;
@@ -141,7 +148,8 @@ async function boot() {
   for (const s of DB.shows) byId[s.id] = s;
   idSet = new Set(DB.shows.map((s) => s.id));
   buildPlayPart();
-  start();
+  if (room) startRoom(room);
+  else start();
   new ResizeObserver(() => {
     const w = els.brand.clientWidth;
     if (w !== lastWidth) { lastWidth = w; budgetH = 0; render(); }
@@ -154,7 +162,76 @@ async function boot() {
   });
   window.addEventListener('focus', checkDay);
   window.addEventListener('online', sendPlays);
-  if (!data.seen) openDialog($('howto'));
+  if (!data.seen && !(ctx.room && ctx.resultsOnly)) openDialog($('howto'));
+}
+
+async function getJson(url) {
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+/* ---------- rooms (Make your own) ---------- */
+
+// Loads a room: its details, the long list of shows to guess from and the full record of
+// its show. Returns { code, host, results, posted, show } or null (a message is on screen).
+// Throws when the show data cannot be loaded.
+async function loadRoom(code) {
+  const fail = (text) => {
+    $('loading').replaceChildren(text, h('br'), h('a', { href: CONFIG.tvPage }, 'Play today’s show'));
+    return null;
+  };
+  const r = await R.fetchRoom(code);
+  if (!r.ok || !r.body) return fail(R.failText(r));
+  if (r.body.kind !== 'tv') { location.replace(R.roomLink('movie', code)); return null; }
+  const id = r.body.title;
+  const index = await getJson(CONFIG.tvIndexUrl);
+  const shard = await getJson(CONFIG.tvShardUrl(Number(id.slice(2)) % index.meta.shards));
+  const show = shard[id];
+  if (!show) return fail('This room’s show is not in the list any more.');
+  show.aliases = show.aliases || [];
+  show.year = Number(String(show.years).slice(0, 4)) || null;
+  // Guessable shows carry just what a guess needs: title, first year and main genre.
+  const shows = index.shows.map((s) => (s[0] === id ? show : { id: s[0], title: s[1], aliases: [], year: s[2], genres: s[3] || '' }));
+  if (!shows.includes(show)) shows.push(show);
+  DB = { shows, schedule: [], meta: index.meta };
+  const saved = rooms.games[code];
+  return { code, host: r.body.host || '', results: r.body.results || [], posted: !!(saved && saved.posted), show };
+}
+
+function startRoom(room) {
+  const show = room.show;
+  ctx = {
+    n: 0, today: 0, archive: false, replay: false, show, avgs: L.seasonAverages(show), rows: L.maxEpisodes(show),
+    room, resultsOnly: new URLSearchParams(location.search).has('results'),
+  };
+  game = L.restoreGame(rooms.games[room.code], show.id, idSet);
+  gridState.focus = firstCell();
+  gridState.sel = null;
+  gridState.numbers = false;
+  lastWidth = els.brand.clientWidth;
+  budgetH = 0;
+  // Stats and the archive belong to the daily show.
+  $('openStats').hidden = true;
+  $('openArchive').hidden = true;
+  setDateline();
+  document.title = L.GAME_NAME + ' · ' + roomOwner();
+  $('howtoPlay').textContent = 'Play this show';
+  els.layout.setAttribute('aria-busy', 'false');
+  render();
+}
+
+const roomOwner = () => (ctx.room.host ? ctx.room.host + '’s show' : 'A friend’s show');
+
+function buildRoomBox() {
+  const r = firstResult();
+  return R.roomBox({
+    room: ctx.room, rooms,
+    result: !ctx.resultsOnly && done() ? { won: r.won, used: r.used, marks: R.marksString(firstMarks(r)) } : null,
+    player: () => { const id = ensurePlayer(data); save(storage, data); return id; },
+    onChange: () => { persist(); render(); },
+    announce,
+  });
 }
 
 function readN() {
@@ -216,7 +293,7 @@ function reportStart(first) {
 }
 
 function checkDay() {
-  if (!DB || !ctx) return;
+  if (!DB || !ctx || ctx.room) return;
   const t = L.puzzleNumberFor(new Date(), DB.meta.epoch);
   if (t !== ctx.today) {
     if (ctx.archive) { ctx.today = t; return; }
@@ -230,7 +307,7 @@ function scheduleMidnight() {
 }
 
 function recordIfNeeded() {
-  if (ctx.archive || ctx.replay || !done()) return;
+  if (ctx.room || ctx.archive || ctx.replay || !done()) return;
   data.stats = L.recordResult(data.stats, ctx.n, game.status === 'won', used());
   save(storage, data);
 }
@@ -257,8 +334,16 @@ function render() {
   const m = mode();
   els.layout.classList.toggle('side', m === 'side');
   els.layout.classList.toggle('wide', m === 'wide');
-  els.layout.classList.toggle('done', done());
-  document.body.classList.toggle('docked', !done() && !wideMQ.matches);
+  const resultsOnly = !!(ctx.room && ctx.resultsOnly);
+  els.layout.classList.toggle('done', done() || resultsOnly);
+  els.layout.classList.toggle('results-only', resultsOnly);
+  document.body.classList.toggle('docked', !done() && !resultsOnly && !wideMQ.matches);
+  if (resultsOnly) {
+    // The host's "See results" link: the results, without the puzzle.
+    place(els.aside, []);
+    place(els.panel, [buildRoomBox(), R.resultsFoot('tv', ctx.room.code, announce)]);
+    return;
+  }
   renderClues();
   renderPlay();
   if (!done()) {
@@ -268,7 +353,9 @@ function render() {
     else { place(els.aside, []); place(els.panel, [els.clueBlock, els.play]); }
   } else {
     const summary = buildSummary();
-    const rest = [buildShareCard(), buildShareMsg(), buildStatRow(), buildNext(), buildAgain(), buildPast()];
+    const rest = ctx.room
+      ? [buildShareCard(), buildShareMsg(), buildRoomBox(), buildNext(), buildPast()]
+      : [buildShareCard(), buildShareMsg(), buildStatRow(), buildNext(), buildAgain(), buildPast()];
     if (m === 'side') { place(els.aside, [summary]); place(els.panel, rest); }
     else { place(els.aside, []); place(els.panel, [summary, ...rest]); }
   }
@@ -544,6 +631,15 @@ function setupGridEvents() {
 
 /* ---------- clues ---------- */
 
+// A show from the long list may lack a network or a lead: its record then names what the
+// clue holds in their place.
+function clueLabel(i) {
+  const show = ctx.show;
+  if (i === 2 && show.networkLabel) return show.networkLabel;
+  if (i === 4 && show.leadLabel) return show.leadLabel;
+  return L.CLUE_LABELS[i];
+}
+
 function renderClues() {
   if (!els.clueBlock) {
     els.clueBlock = h('div', { class: 'clue-block' },
@@ -554,7 +650,8 @@ function renderClues() {
   const open = L.openClues(game);
   const show = ctx.show;
   const vals = [show.years, show.genres, show.network, null, show.lead];
-  ul.replaceChildren(...L.CLUE_LABELS.map((label, i) => {
+  ul.replaceChildren(...L.CLUE_LABELS.map((_, i) => {
+    const label = clueLabel(i);
     const isOpen = i < open;
     const val = h('span', { class: 'val' });
     if (!isOpen) val.textContent = 'After miss ' + (i + 1);
@@ -617,7 +714,8 @@ function updateList() {
   const q = els.input.value;
   if (!q.trim()) return closeList();
   const exclude = game.guesses.filter(Boolean);
-  combo.opts = L.searchShows(DB.shows, q, exclude, 8);
+  // The long room list is in order of fame, so the best-known show of a name comes first.
+  combo.opts = ctx.room ? searchTitles(DB.shows, q, exclude, 8) : L.searchShows(DB.shows, q, exclude, 8);
   combo.active = -1;
   els.input.removeAttribute('aria-activedescendant');
   if (!combo.opts.length) {
@@ -637,6 +735,7 @@ function updateList() {
       const alias = (s.aliases || []).find((a) => L.fold(a).includes(fq));
       if (alias) li.append(h('span', { class: 'alias' }, alias));
     }
+    if (ctx.room && s.year) li.append(h('span', { class: 'alias' }, String(s.year)));
     return li;
   }));
   els.list.hidden = false;
@@ -774,7 +873,7 @@ function afterMove(show, cluesBefore) {
   if (after > cluesBefore) {
     const i = after - 1;
     const vals = L.clueValues(ctx.show);
-    msg += ' New clue, ' + L.CLUE_LABELS[i] + ': ' + vals[i].replace(L.MASK, 'hidden word') + '.';
+    msg += ' New clue, ' + clueLabel(i) + ': ' + vals[i].replace(L.MASK, 'hidden word') + '.';
   }
   msg += ' Guess ' + (used() + 1) + ' of 6.';
   announce(msg);
@@ -841,6 +940,11 @@ function buildSummary() {
 
 function currentShareText() {
   const r = firstResult();
+  if (ctx.room) {
+    return movieShareText({
+      room: roomOwner(), won: r.won, guessesUsed: r.used, marks: firstMarks(r), url: R.roomLink('tv', ctx.room.code),
+    });
+  }
   return L.shareText({ number: ctx.n, won: r.won, guessesUsed: r.used, marks: firstMarks(r), url: location.href });
 }
 
@@ -855,9 +959,9 @@ function buildShareCard() {
   for (const m of marks) squares.append(h('i', { class: 'mk-' + m.kind }));
   return h('div', { class: 'share-card' },
     h('div', { class: 'info' },
-      h('div', { class: 'score' }, L.GAME_NAME + ' No. ' + ctx.n + ' · ' + scoreText(first)),
+      h('div', { class: 'score' }, (ctx.room ? roomOwner() : L.GAME_NAME + ' No. ' + ctx.n) + ' · ' + scoreText(first)),
       squares,
-      h('div', { class: 'url' }, displayUrl(location.href))),
+      h('div', { class: 'url' }, ctx.room ? R.roomLink('tv', ctx.room.code).replace(/^https?:\/\//, '') : displayUrl(location.href))),
     h('button', { type: 'button', class: 'btn btn-solid', onclick: doShare }, 'Share'));
 }
 
@@ -939,6 +1043,12 @@ function buildCountSwitch() {
 }
 
 function buildNext() {
+  if (ctx.room) {
+    return h('div', { class: 'again' },
+      h('p', { class: 'next' }, h('a', { href: CONFIG.tvPage }, 'Play today’s show')),
+      h('a', { class: 'btn', href: CONFIG.makePage + '?kind=tv' }, 'Make your own puzzle'),
+      h('p', { class: 'again-note' }, 'Pick any film or TV show and send friends the link.'));
+  }
   if (ctx.archive) {
     return h('p', { class: 'next' }, 'Archive puzzle: your stats and streak are unchanged. ', h('a', { href: './' }, 'Play today’s show'));
   }
@@ -968,6 +1078,10 @@ function scoreText(r) {
 }
 
 function setDateline() {
+  if (ctx.room) {
+    els.dateline.textContent = 'Room puzzle · ' + (ctx.room.host ? 'picked by ' + ctx.room.host : 'picked by a friend');
+    return;
+  }
   const date = L.dateForPuzzle(ctx.n, DB.meta.epoch);
   els.dateline.textContent = 'No. ' + ctx.n + ' · ' + L.formatLongDate(date) + (ctx.archive ? ' · Archive' : '') + (ctx.replay ? ' · Practice' : '');
 }

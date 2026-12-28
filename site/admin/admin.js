@@ -6,7 +6,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const DAY_MS = 86400000;
 
 const $ = (id) => document.getElementById(id);
-const state = { key: null, days: 30, shows: null, seq: 0 };
+const state = { key: null, days: 30, game: 'movies', titles: {}, shows: null, seq: 0 };
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -70,17 +70,21 @@ function showToolbar() {
 
 /* ---------- shows and dates ---------- */
 
+// Titles and the first puzzle's date of the chosen game (films or shows).
 async function loadShows() {
-  if (state.shows) return state.shows;
-  try {
-    const res = await fetch('../data/shows.json', { cache: 'no-cache' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const d = await res.json();
-    const byId = new Map(d.shows.map((s) => [s.id, s.title]));
-    state.shows = { byId, epoch: dayIndex(d.meta.epoch) };
-  } catch {
-    state.shows = { byId: new Map(), epoch: null };
+  const game = state.game;
+  if (!state.titles[game]) {
+    try {
+      const res = await fetch(game === 'movies' ? '../data/movies.json' : '../data/shows.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const d = await res.json();
+      const byId = game === 'movies' ? new Map(d.movies.map((r) => [r[0], r[1]])) : new Map(d.shows.map((s) => [s.id, s.title]));
+      state.titles[game] = { byId, epoch: dayIndex(d.meta.epoch) };
+    } catch {
+      state.titles[game] = { byId: new Map(), epoch: null };
+    }
   }
+  state.shows = state.titles[game];
   return state.shows;
 }
 
@@ -111,7 +115,7 @@ async function load() {
   try {
     let res;
     try {
-      res = await fetch('../api/summary?days=' + state.days, { headers: { 'x-admin-key': state.key }, cache: 'no-store' });
+      res = await fetch('../api/summary?days=' + state.days + '&game=' + state.game, { headers: { 'x-admin-key': state.key }, cache: 'no-store' });
     } catch {
       if (stale()) return;
       showToolbar();
@@ -319,6 +323,12 @@ function setDays(days) {
   load();
 }
 
+function setGame(game) {
+  state.game = game;
+  for (const b of document.querySelectorAll('[data-game]')) b.setAttribute('aria-pressed', String(b.dataset.game === game));
+  load();
+}
+
 function boot() {
   $('login').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -329,6 +339,7 @@ function boot() {
     load();
   });
   for (const b of document.querySelectorAll('[data-days]')) b.addEventListener('click', () => setDays(Number(b.dataset.days)));
+  for (const b of document.querySelectorAll('[data-game]')) b.addEventListener('click', () => setGame(b.dataset.game));
   $('refresh').addEventListener('click', load);
   $('lock').addEventListener('click', () => {
     storeKey(null);

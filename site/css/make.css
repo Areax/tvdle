@@ -1,0 +1,49 @@
+/* Showtime! Make your own. */
+
+.make { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; padding-bottom: 40px; }
+.make-step { display: flex; flex-direction: column; gap: 10px; }
+.make-step[hidden], .make-mine[hidden] { display: none; }
+.make-title { margin: 0; font-size: 28px; line-height: 1.05; font-weight: 900; letter-spacing: -0.02em; }
+.make-title:focus { outline: none; }
+.make-lede { margin: 0 0 6px; font-size: 15px; line-height: 1.4; font-weight: 500; color: var(--grey); }
+.make-label { margin-top: 8px; font-size: 14px; font-weight: 800; }
+.make-label .opt { font-weight: 500; color: var(--grey); }
+.make-note { margin: 0; font-size: 12px; color: var(--grey); }
+.make-msg { margin: 0; min-height: 18px; font-size: 13px; font-weight: 600; }
+.make-input, #pick {
+  width: 100%; height: 48px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 12px;
+  background: #fff; color: var(--ink); font-size: 16px; font-weight: 600; -webkit-appearance: none; appearance: none;
+}
+.make-input:focus, #pick:focus { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+.make .combo { margin-top: 0; }
+.make .btn-big { margin-top: 10px; }
+.btn[disabled] { opacity: 0.4; cursor: default; }
+
+.kind { display: flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
+.kind button {
+  flex: 1; min-height: 44px; border: 0; background: #fff; color: var(--ink); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+}
+.kind button + button { border-left: 2px solid var(--ink); }
+.kind button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+.chosen { border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+.chosen[hidden] { display: none; }
+.chosen .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chosen .t { font-size: 17px; line-height: 1.2; font-weight: 900; letter-spacing: -0.01em; }
+.chosen .m { font-size: 13px; color: var(--grey); font-weight: 500; }
+
+.link-box {
+  border: 2px solid var(--ink); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.link-box .url { font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+.link-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.link-row .btn { flex: 1; min-width: 120px; }
+
+.make-mine { display: flex; flex-direction: column; gap: 8px; }
+.mine-list { list-style: none; margin: 0; padding: 0; }
+.mine-list li { border-bottom: 1px solid var(--hair); }
+.mine-list a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 4px; text-decoration: none; border-radius: 8px; }
+.mine-list a:hover { background: var(--fill); color: var(--ink); }
+.mine-list .t { font-size: 15px; font-weight: 800; }
+.mine-list .d { display: block; font-size: 12px; font-weight: 500; color: var(--grey); }
+.mine-list .go { flex: none; font-size: 13px; font-weight: 700; }

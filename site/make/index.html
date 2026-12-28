@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Showtime! · Make your own</title>
+<meta name="description" content="Pick a film or a TV show, send friends the link and see who names it.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&amp;display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/make.css">
+<script type="module" src="../js/make-app.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="rail" id="rail" aria-label="Games"></nav>
+<div class="page">
+  <header class="top"><div class="tools"></div></header>
+
+  <div class="brand">
+    <h1 class="wordmark">Showtime!</h1>
+    <div class="tierbar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p class="dateline">Make your own</p>
+  </div>
+
+  <main class="make" id="make">
+    <section class="make-step" id="stepPick">
+      <h2 class="make-title">Pick a title. Send the link.</h2>
+      <p class="make-lede">Friends open your link and try to name it in 6 guesses. Everyone sees the results.</p>
+
+      <div class="kind" role="group" aria-label="What to pick">
+        <button type="button" id="kindMovie" aria-pressed="true">Film</button>
+        <button type="button" id="kindTv" aria-pressed="false">TV show</button>
+      </div>
+
+      <label class="make-label" for="pick" id="pickLabel">Search a film</label>
+      <div class="combo" id="combo">
+        <div class="combo-row">
+          <input id="pick" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pickList" placeholder="Type a title" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+        </div>
+        <ul class="sug" id="pickList" role="listbox" aria-label="Matching titles" hidden></ul>
+        <div class="sug sug-empty" id="pickNone" hidden>Nothing by that name in the list.</div>
+      </div>
+      <p class="make-note" id="poolNote">&nbsp;</p>
+
+      <div class="chosen" id="chosen" hidden></div>
+
+      <label class="make-label" for="host">Your name <span class="opt">(optional, friends see it)</span></label>
+      <input class="make-input" id="host" type="text" maxlength="20" placeholder="Your name" autocomplete="nickname">
+
+      <button type="button" class="btn btn-solid btn-big" id="create" disabled>Create link</button>
+      <p class="make-msg" id="msg" role="status"></p>
+    </section>
+
+    <section class="make-step" id="stepDone" hidden></section>
+
+    <section class="make-mine" id="mine" hidden>
+      <h2 class="eyebrow ink">Rooms you made</h2>
+      <ul class="mine-list" id="mineList"></ul>
+    </section>
+  </main>
+
+  <div class="sr-only" id="live" role="status" aria-live="polite" aria-atomic="true"></div>
+</div>
+</div>
+<noscript><p class="noscript">Showtime! needs JavaScript to run.</p></noscript>
+</body>
+</html>

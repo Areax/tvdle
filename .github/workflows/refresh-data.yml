@@ -1,0 +1,42 @@
+# Rebuilds the film and TV title data once a month and commits it when it changed.
+# A push to main deploys the site, so the new data goes live on its own.
+name: Refresh title data
+
+on:
+  schedule:
+    - cron: '17 5 3 * *' # the 3rd of each month, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build the data
+        run: node tools/build-pool.mjs
+      - name: Test (the data is checked too)
+        run: npm test
+      - name: Commit the data if it changed
+        run: |
+          git add site/data
+          if git diff --cached --quiet; then
+            echo "No change in the data."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh film and TV data"
+          git push
